@@ -592,15 +592,6 @@ class App: AppCenterApplication {
             pendingShowSettingsWindow = false
             showSettingsWindow()
         }
-        #if DEBUG
-        if !QAMenu.suppressed {
-            QAMenu.shared = QAMenu()
-            QAMenu.shared?.orderFront(nil)
-            if QAMenu.openSettingsOnLaunch { App.showSettingsWindow() }
-            if QAMenu.graphEnabled { DebugMenu.setEnabled(true) }
-        }
-        #endif
-        SearchDiscoveryHint.shared.initialize()
         UsageStats.prune()
         #if DEBUG
         if QaLifecycle.enabled { QaLifecycle.finishedLaunching = true; QaLifecycle.launchCount += 1 }
