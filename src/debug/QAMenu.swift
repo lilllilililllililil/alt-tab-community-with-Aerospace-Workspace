@@ -17,6 +17,11 @@ final class QAMenu: NSPanel {
         UserDefaults.standard.bool(forKey: openSettingsOnLaunchKey)
     }
 
+    /// Not shown in a lifecycle session, nor with `--qa-no-menu`: automated runs drive the real desktop with
+    /// synthetic clicks, and this panel floats over every app on every Space, where the clicks can land on it
+    /// instead.
+    static var suppressed: Bool { QaLifecycle.enabled || CommandLine.arguments.contains("--qa-no-menu") }
+
     static var graphEnabled: Bool {
         UserDefaults.standard.bool(forKey: graphEnabledKey)
     }
@@ -69,11 +74,7 @@ final class QAMenu: NSPanel {
             let index = (sender as! NSPopUpButton).indexOfSelectedItem
             UserDefaults.standard.set(String(index), forKey: "language")
             CachedUserDefaults.removeFromCache("language")
-            if Preferences.language == .systemDefault {
-                UserDefaults.standard.removeObject(forKey: "AppleLanguages")
-            } else {
-                UserDefaults.standard.set([Preferences.language.appleLanguageCode!], forKey: "AppleLanguages")
-            }
+            Preferences.language.applyToAppleLanguages()
             App.restart()
         }
         let settingsButton = NSButton(title: "Settings…", target: nil, action: nil)
@@ -148,6 +149,13 @@ final class QAMenu: NSPanel {
     /// Wipe every UserDefaults suite the app uses, so the next launch behaves exactly like a
     /// brand-new install.
     private static func mockFreshInstall() {
+        let alert = NSAlert()
+        alert.alertStyle = .critical
+        alert.messageText = "Wipe AltTab's settings, trial, usage history and license?"
+        alert.informativeText = "Removes everything stored for \(App.bundleIdentifier) on this Mac, including a real license key, which would then need activating again. Relaunch afterwards to start as a new install."
+        alert.addButton(withTitle: "Wipe")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
         UserDefaults.standard.removePersistentDomain(forName: App.bundleIdentifier)
         UserDefaults.standard.removePersistentDomain(forName: "\(App.bundleIdentifier).usage")
     }

@@ -53,6 +53,42 @@ final class ExceptionMatcherTests: XCTestCase {
         XCTAssertFalse(ExceptionMatcher.hideMatches(entry("x", hide: .windowTitleContains, titles: [""]), ws(title: "Main")))
     }
 
+    func testHideWindowTitleDoesNotContain() {
+        XCTAssertTrue(ExceptionMatcher.hideMatches(entry("x", hide: .windowTitleDoesNotContain, titles: ["Inspector"]), ws(title: "Main Window")))
+        XCTAssertFalse(ExceptionMatcher.hideMatches(entry("x", hide: .windowTitleDoesNotContain, titles: ["Inspector"]), ws(title: "Web Inspector")))
+    }
+
+    func testHideWindowTitleDoesNotContainNilOrEmptyPatterns() {
+        XCTAssertFalse(ExceptionMatcher.hideMatches(entry("x", hide: .windowTitleDoesNotContain, titles: nil), ws(title: "Main")))
+        XCTAssertFalse(ExceptionMatcher.hideMatches(entry("x", hide: .windowTitleDoesNotContain, titles: []), ws(title: "Main")))
+        XCTAssertFalse(ExceptionMatcher.hideMatches(entry("x", hide: .windowTitleDoesNotContain, titles: [""]), ws(title: "Main")))
+    }
+
+    func testInverseTitleRuleKeepsAnyMatchingKeywordForTheSelectedApp() {
+        let rule = entry("com.editor", hide: .windowTitleDoesNotContain, titles: ["", "Invoice", "Report"])
+        let editor = appState(bundleId: "com.editor")
+        for title in ["Invoice 01", "Weekly Report"] {
+            XCTAssertFalse(ExceptionMatcher.hidesWindow(ws(title: title), editor, exceptions: [rule]))
+        }
+        for title in ["weekly report", "", "Notes"] {
+            XCTAssertTrue(ExceptionMatcher.hidesWindow(ws(title: title), editor, exceptions: [rule], activeAppOverride: true))
+        }
+        XCTAssertFalse(ExceptionMatcher.hidesWindow(ws(title: "Notes"), appState(bundleId: "com.other"), exceptions: [rule]))
+    }
+
+    func testSavedInverseRuleKeepsTheListReadableByOlderVersions() throws {
+        let rules = [entry("com.notes", hide: .windowTitleContains, titles: ["Draft"]),
+                     entry("com.editor", hide: .windowTitleDoesNotContain, ignore: .whenFullscreen, titles: ["Report"])]
+        let data = try JSONEncoder().encode(rules)
+        let stored = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [[String: Any]])
+        XCTAssertEqual(stored.compactMap { $0["hide"] as? String }, ["3", "0"])
+        let restored = try JSONDecoder().decode([ExceptionEntry].self, from: data)
+        XCTAssertEqual(restored.map { $0.bundleIdentifier }, ["com.notes", "com.editor"])
+        XCTAssertEqual(restored.map { $0.hide }, [.windowTitleContains, .windowTitleDoesNotContain])
+        XCTAssertEqual(restored.map { $0.ignore }, [.none, .whenFullscreen])
+        XCTAssertEqual(restored.map { $0.windowTitleContains }, [["Draft"], ["Report"]])
+    }
+
     func testHideAlwaysIgnoredWithActiveAppOverride() {
         XCTAssertFalse(ExceptionMatcher.hideMatches(entry("x", hide: .always), ws(title: "t"), activeAppOverride: true))
     }
@@ -139,5 +175,41 @@ final class ExceptionMatcherTests: XCTestCase {
     func testDoesNotDisableWhenAppBundleIdNil() {
         XCTAssertFalse(ExceptionMatcher.disablesShortcuts(appState(bundleId: nil), isFullscreen: true,
                                                           exceptions: [entry("com.foo", ignore: .always)]))
+    }
+}
+
+final class ShortcutExceptionContextResolverTests: XCTestCase {
+    private let process = ProcessGeneration(pid: 7, generation: 1)
+
+    private func window(_ wid: UInt32, fullscreen: Bool, currentSpace: Bool = true)
+        -> FullscreenWindowEvidence {
+        FullscreenWindowEvidence(pid: process.pid, wid: wid, isFullscreen: fullscreen,
+            isOnCurrentSpace: currentSpace)
+    }
+
+    func testExactAttentionUsesOnlyTheAttendedWindowsFullscreenState() {
+        let context = CurrentUserContext.window(WindowIdentity(process: process, wid: 1))
+        XCTAssertFalse(ShortcutExceptionContextResolver.isFullscreen(context, appPid: process.pid,
+            activeWindowIsFullscreen: true,
+            windows: [window(1, fullscreen: false), window(2, fullscreen: true)]))
+    }
+
+    func testExactAttentionRecognizesFullscreenOutsideCurrentSpaceCache() {
+        let context = CurrentUserContext.window(WindowIdentity(process: process, wid: 1))
+        XCTAssertTrue(ShortcutExceptionContextResolver.isFullscreen(context, appPid: process.pid,
+            activeWindowIsFullscreen: false, windows: [window(1, fullscreen: true, currentSpace: false)]))
+    }
+
+    func testUnknownAndAppOnlyAttentionKeepConservativeFallback() {
+        XCTAssertTrue(ShortcutExceptionContextResolver.isFullscreen(.unknown, appPid: process.pid,
+            activeWindowIsFullscreen: false, windows: [window(2, fullscreen: true)]))
+        XCTAssertTrue(ShortcutExceptionContextResolver.isFullscreen(.application(process), appPid: process.pid,
+            activeWindowIsFullscreen: true, windows: []))
+    }
+
+    func testMissingExactWindowKeepsConservativeFallback() {
+        let context = CurrentUserContext.window(WindowIdentity(process: process, wid: 99))
+        XCTAssertTrue(ShortcutExceptionContextResolver.isFullscreen(context, appPid: process.pid,
+            activeWindowIsFullscreen: false, windows: [window(2, fullscreen: true)]))
     }
 }

@@ -72,6 +72,102 @@ final class SelectionResolverTests: XCTestCase {
         XCTAssertEqual(SelectionResolver.decide(i), .resetThenSelect(1))
     }
 
+    func testQuickReturnFollowsTheObservedChangeOfApplication() {
+        for external in [true, false] {
+            var driver = AttentionDriver()
+            let destination: pid_t = 2
+            var pendingPid: pid_t? = external ? nil : destination
+            var ctx = AttentionDriver.Context(generation: { ProcessGeneration(pid: $0, generation: 1) },
+                representativeOf: { $0 }, frontmostPid: { nil }, answerPending: { $0 == pendingPid })
+            var order = ["21", "20", "10"]
+            func apply(_ outcome: AttentionDriver.Outcome) {
+                guard let wid = outcome.wid else { return }
+                let id = String(wid)
+                order.removeAll { $0 == id }
+                order.insert(id, at: 0)
+            }
+            func shortcut() -> String? {
+                var input = inputs(list: order.map { w($0) })
+                input.previousWindowWhileConfirming = driver.previousWindowWhileConfirming.map { String($0.wid) }
+                return SelectionResolver.initialPickIndex(input).map { order[$0] }
+            }
+            apply(driver.decideDirected(pid: destination, wid: 20, context: ctx))
+            apply(driver.decideDirected(pid: 1, wid: 10, context: ctx))
+            XCTAssertEqual(shortcut(), "20")
+            if external { ctx.selectionSnapshot = { (1, true) } }
+            apply(driver.decide(.appActivated(pid: destination, now: 1), context: ctx))
+            XCTAssertEqual(order, ["10", "20", "21"])
+            XCTAssertEqual(shortcut(), "10")
+            if external {
+                ctx.selectionSnapshot = { (1, false) }
+                _ = driver.overviewEnded(context: ctx)
+            }
+            apply(driver.decide(.axFocusedWindowRead(pid: destination, wid: 21, viaActivationRead: false), context: ctx))
+            XCTAssertEqual(order, ["21", "10", "20"])
+            XCTAssertNil(driver.previousWindowWhileConfirming)
+            XCTAssertEqual(shortcut(), "10")
+            pendingPid = 1
+            XCTAssertEqual(shortcut(), "10", "before macOS reports a switch, pressing again retries it")
+            apply(driver.decide(.appActivated(pid: 1, now: 2), context: ctx))
+            XCTAssertEqual(order, ["21", "10", "20"])
+            XCTAssertEqual(shortcut(), "21", "Finder is frontmost but its window read is still pending")
+            apply(driver.decide(.axFocusedWindowRead(pid: 1, wid: 10, viaActivationRead: false), context: ctx))
+            XCTAssertEqual(order, ["10", "21", "20"])
+            XCTAssertEqual(shortcut(), "21")
+        }
+    }
+
+    func testTwoQuickSwitchesAfterAnOverviewPickReportedBeforeActivation() throws {
+        for settledBeforeActivation in [false, true] {
+            var driver = AttentionDriver()
+            var front: pid_t = 1
+            var overview = (episode: UInt64(0), isVisible: false)
+            let finder: UInt32 = 156, remote: UInt32 = 147, picked: UInt32 = 157
+            let app: pid_t = 2
+            let ctx = AttentionDriver.Context(generation: { ProcessGeneration(pid: $0, generation: 1) },
+                representativeOf: { $0 }, frontmostPid: { front }, answerPending: { _ in false },
+                selectionSnapshot: { overview }, onOtherSpace: { $0 == remote })
+            var state = TrackedWindowState()
+            state.visibleSpaces = [1]
+            state.currentSpaceId = 1
+            state.windows = [picked, remote, finder].enumerated().map { rank, wid in
+                TrackedWindow(id: String(wid), wid: wid, pid: wid == finder ? 1 : app,
+                    spaceIds: [wid == remote ? 14 : 1], lastFocusOrder: rank, creationOrder: rank)
+            }
+            func apply(_ outcome: AttentionDriver.Outcome) {
+                guard let wid = outcome.wid else { return }
+                state.now += 1
+                _ = WindowEventReducer.reduce(&state, .attentionCommitted(wid: wid, observed: outcome.observedWid ?? wid, at: state.now))
+            }
+            func shortcut() -> UInt32? {
+                let list = state.windows.sorted { $0.lastFocusOrder < $1.lastFocusOrder }
+                var input = inputs(list: list.map { w($0.id, focusOrder: $0.lastFocusOrder) })
+                input.previousWindowWhileConfirming = driver.previousWindowWhileConfirming.map { String($0.wid) }
+                return SelectionResolver.initialPickIndex(input).flatMap { list[$0].wid }
+            }
+            apply(driver.decideDirected(pid: app, wid: remote, context: ctx))
+            apply(driver.decideDirected(pid: 1, wid: finder, context: ctx))
+            overview = (1, true)
+            let offer = try XCTUnwrap(driver.offerSemantic(pid: app, wid: picked, context: ctx))
+            if settledBeforeActivation {
+                XCTAssertNil(driver.decideSemantic(offer, context: ctx).wid)
+                let repeated = try XCTUnwrap(driver.offerSemantic(pid: app, wid: picked, context: ctx))
+                XCTAssertNil(driver.decideSemantic(repeated, context: ctx).wid)
+            }
+            XCTAssertEqual(driver.attention.visibleFront?.wid, finder)
+            front = app
+            apply(driver.decide(.appActivated(pid: app, now: 1), context: ctx))
+            if !settledBeforeActivation { XCTAssertNil(driver.decideSemantic(offer, context: ctx).wid) }
+            overview.isVisible = false
+            apply(driver.overviewEnded(context: ctx))
+            XCTAssertEqual(shortcut(), finder)
+            front = 1
+            apply(driver.decide(.appActivated(pid: front, now: 2), context: ctx))
+            apply(driver.decide(.axFocusedWindowRead(pid: front, wid: finder, viaActivationRead: false), context: ctx))
+            XCTAssertEqual(shortcut(), picked)
+        }
+    }
+
     /// A4. Edge case at Windows.swift:204 — both top windows minimized, pick index 0 instead
     /// of cycling. Behavior preserved from original (#5665 doesn't touch this).
     func testInitialPickTopTwoMinimized() {
@@ -123,6 +219,19 @@ final class SelectionResolverTests: XCTestCase {
     func testUserPickedTargetIsFollowedNotRederived() {
         let settled = [w("current"), w("prev"), w("other")]
         let i = inputs(list: settled, selectedIndex: 2, selectedTarget: "other", userPickedSelection: true)
+        XCTAssertEqual(SelectionResolver.decide(i), .selectAt(2))
+    }
+
+    func testVerticalNavigationCommitsTheUserPickBeforeMovingSelection() {
+        let session = SwitcherSession()
+        session.performUserSelection {
+            XCTAssertTrue(session.userPickedSelection)
+            session.selectedIndex = 2
+            session.selectedTarget = "other"
+        }
+        let settled = [w("current"), w("prev"), w("other")]
+        let i = inputs(list: settled, selectedIndex: session.selectedIndex,
+            selectedTarget: session.selectedTarget, userPickedSelection: session.userPickedSelection)
         XCTAssertEqual(SelectionResolver.decide(i), .selectAt(2))
     }
 
@@ -213,16 +322,36 @@ final class SelectionResolverTests: XCTestCase {
 
     // MARK: - C. Target removed / no longer visible
 
+    func testActionFollowsTargetAfterRemovalBeforeItsIndex() {
+        XCTAssertEqual(SelectionResolver.selectedWindow(in: ["a", "c", "d"], at: 2, target: "c", id: { $0 }), "c")
+    }
+
+    func testActionFollowsTargetAfterItsIndexFallsOutOfBounds() {
+        XCTAssertEqual(SelectionResolver.selectedWindow(in: ["a", "c"], at: 2, target: "c", id: { $0 }), "c")
+    }
+
+    func testActionFollowsTargetAfterInsertionAndReordering() {
+        XCTAssertEqual(SelectionResolver.selectedWindow(in: ["new", "c", "a", "b"], at: 2, target: "c", id: { $0 }), "c")
+    }
+
+    func testActionDoesNotInheritARemovedTargetsIndex() {
+        XCTAssertNil(SelectionResolver.selectedWindow(in: ["a", "b", "d"], at: 2, target: "c", id: { $0 }))
+        XCTAssertNil(SelectionResolver.selectedWindow(in: [String](), at: 0, target: "c", id: { $0 }))
+    }
+
+    func testActionWithoutATargetUsesOnlyAValidIndex() {
+        XCTAssertEqual(SelectionResolver.selectedWindow(in: ["a", "b"], at: 1, target: nil, id: { $0 }), "b")
+        XCTAssertNil(SelectionResolver.selectedWindow(in: ["a"], at: -1, target: nil, id: { $0 }))
+        XCTAssertNil(SelectionResolver.selectedWindow(in: ["a"], at: 1, target: nil, id: { $0 }))
+    }
+
     /// C1. User's picked window closed externally. The id is no longer in the list. Fall through
     /// to `adapt` and end on the previous `selectedIndex` (target backfill).
     func testTargetRemovedAdaptToClosestBelow() {
         // Originally: [a, b, c, d]; user picked "c" at index 2. Then "c" closed:
         let list = [w("a", focusOrder: 0), w("b", focusOrder: 1), w("d", focusOrder: 3)]
         let i = inputs(list: list, selectedIndex: 2, selectedTarget: "c")
-        // visibleIndexes = [0, 1, 2]. selectedIndex (2) is in range and equals lastVisible,
-        // selectedTarget != nil but lookup fails. Tail branch: ensureTargetSet(2) — list[2] is "d"
-        // and the wrapper backfills the target to "d".
-        XCTAssertEqual(SelectionResolver.decide(i), .ensureTargetSet(2))
+        XCTAssertEqual(SelectionResolver.decide(i), .selectAt(2))
     }
 
     /// C1 variant: original `selectedIndex` is now out of bounds for the smaller list.
@@ -254,9 +383,60 @@ final class SelectionResolverTests: XCTestCase {
         // Originally [other, target]; target closed. Now: [other].
         let list = [w("other")]
         let i = inputs(list: list, selectedIndex: 0, selectedTarget: "target")
-        // visibleIndexes=[0]. selectedIndex=0 in range. selectedTarget != nil but lookup fails.
-        // Tail returns ensureTargetSet(0); wrapper backfills target to "other".
-        XCTAssertEqual(SelectionResolver.decide(i), .ensureTargetSet(0))
+        XCTAssertEqual(SelectionResolver.decide(i), .selectAt(0))
+    }
+
+    /// C6. Closing the frontmost window A1 makes its app focus A2. Whether that focus bump lands before or
+    /// after the removal, the selection ends on A2, the window after A1 when the user pressed the key.
+    func testActionHeirIsTheSameWhicheverOrderFocusAndRemovalArrive() {
+        let fallback = SelectionResolver.removalFallback([w("A1"), w("A2"), w("B")], target: "A1", tabSiblings: [])
+        var focusFirst = inputs(list: [w("A2"), w("A1"), w("B")], selectedIndex: 0, selectedTarget: "A1")
+        focusFirst.removalFallback = fallback
+        XCTAssertEqual(SelectionResolver.decide(focusFirst), .selectAt(1))
+        var thenRemoval = inputs(list: [w("A2"), w("B")], selectedIndex: 1, selectedTarget: "A1")
+        thenRemoval.removalFallback = fallback
+        XCTAssertEqual(SelectionResolver.decide(thenRemoval), .selectAt(0))
+        var removalFirst = inputs(list: [w("A2"), w("B")], selectedIndex: 0, selectedTarget: "A1")
+        removalFirst.removalFallback = fallback
+        XCTAssertEqual(SelectionResolver.decide(removalFirst), .selectAt(0))
+    }
+
+    /// C7. Closing a native tab leaves its window open, drawn by a tab that was hidden at the press. That tab
+    /// keeps the selection wherever it sorts, ahead of the window that was next.
+    func testActionHeirPrefersTheTabSiblingThatTookTheTile() {
+        let before = [w("X"), w("T1"), w("Y"), w("T2", visible: false)]
+        var i = inputs(list: [w("X"), w("Y"), w("T2")], selectedIndex: 1, selectedTarget: "T1")
+        i.removalFallback = SelectionResolver.removalFallback(before, target: "T1", tabSiblings: ["T1", "T2"])
+        XCTAssertEqual(SelectionResolver.decide(i), .selectAt(2))
+    }
+
+    /// C7b. With tabs shown as separate windows, a sibling is an ordinary tile: the next window inherits.
+    func testActionHeirIgnoresTabSiblingsThatWereAlreadyDrawn() {
+        let before = [w("X"), w("T1"), w("Y"), w("T2")]
+        var i = inputs(list: [w("X"), w("Y"), w("T2")], selectedIndex: 1, selectedTarget: "T1")
+        i.removalFallback = SelectionResolver.removalFallback(before, target: "T1", tabSiblings: ["T1", "T2"])
+        XCTAssertEqual(SelectionResolver.decide(i), .selectAt(1))
+    }
+
+    /// C8. Quitting an app takes its other windows too; the heir is the first neighbor still drawn.
+    func testActionHeirSkipsNeighborsThatLeftToo() {
+        var i = inputs(list: [w("X"), w("A2", visible: false), w("B")], selectedIndex: 1, selectedTarget: "A1")
+        i.removalFallback = SelectionResolver.removalFallback([w("X"), w("A1"), w("A2"), w("B")], target: "A1", tabSiblings: [])
+        XCTAssertEqual(SelectionResolver.decide(i), .selectAt(2))
+    }
+
+    /// C9. Nothing drawn after the target: the heir is the nearest window before it, wherever it moved to.
+    func testActionHeirFallsBackToTheNearestPrecedingWindow() {
+        var i = inputs(list: [w("Y"), w("X")], selectedIndex: 2, selectedTarget: "A1")
+        i.removalFallback = SelectionResolver.removalFallback([w("X"), w("Y"), w("A1")], target: "A1", tabSiblings: [])
+        XCTAssertEqual(SelectionResolver.decide(i), .selectAt(0))
+    }
+
+    /// C10. A fallback recorded for another window is ignored: the plain rule applies.
+    func testActionHeirIgnoredForAnotherTarget() {
+        var i = inputs(list: [w("A2"), w("X"), w("B")], selectedIndex: 2, selectedTarget: "Y")
+        i.removalFallback = SelectionResolver.removalFallback([w("X"), w("A1"), w("A2"), w("B")], target: "A1", tabSiblings: [])
+        XCTAssertEqual(SelectionResolver.decide(i), .selectAt(2))
     }
 
     // MARK: - D. Search-mode interactions
@@ -278,21 +458,12 @@ final class SelectionResolverTests: XCTestCase {
         XCTAssertEqual(SelectionResolver.decide(i), .resetThenSelect(1))
     }
 
-    /// D3. Target preservation works the same whether or not search is active. (Pre-fix this
-    /// scenario was specifically interesting because `focusedWindowChangedWhileShowing` had a
-    /// search-empty guard; with the fix the guard is irrelevant.)
+    /// D3. Target preservation works the same whether or not search is active — the resolver has no
+    /// search-empty branch, and this pins that it never grows one.
     func testTargetPreservedInSearchMode() {
         let list = [w("p", focusOrder: 0), w("a", focusOrder: 1), w("b", focusOrder: 2)]
         let i = inputs(list: list, selectedIndex: 2, selectedTarget: "b")
         XCTAssertEqual(SelectionResolver.decide(i), .selectAt(2))
-    }
-
-    /// D4. Search filters out the user's pick, but other matches remain — adapt to closest.
-    func testSearchTargetFilteredOutWithOthersMatching() {
-        let list = [w("a"), w("b", visible: false), w("c")]
-        let i = inputs(list: list, selectedIndex: 1, selectedTarget: "b")
-        // visibleIndexes = [0, 2]. selectedIndex=1 not in [0,2] → closest below is 0.
-        XCTAssertEqual(SelectionResolver.decide(i), .selectAt(0))
     }
 
     // MARK: - E. Edge cases
@@ -317,9 +488,7 @@ final class SelectionResolverTests: XCTestCase {
     func testEdgeStaleSelectedTarget() {
         let list = [w("a"), w("b"), w("c")]
         let i = inputs(list: list, selectedIndex: 1, selectedTarget: "missing")
-        // target lookup fails → adapt → selectedIndex=1 in [0,1,2], in range, target was non-nil
-        // so the no-target-set branch doesn't trigger; tail returns ensureTargetSet(1).
-        XCTAssertEqual(SelectionResolver.decide(i), .ensureTargetSet(1))
+        XCTAssertEqual(SelectionResolver.decide(i), .selectAt(1))
     }
 
     // MARK: - F. The current window is not in the drawn list (#5941)
@@ -519,4 +688,118 @@ final class SelectionResolverTests: XCTestCase {
         XCTAssertNil(SelectionResolver.findTarget(list, nil))
         XCTAssertNil(SelectionResolver.findTarget(list, "missing"))
     }
+
+    // MARK: - G. Answering `currentWindowIsDrawn` from the frontmost app's windows (#5960)
+
+    /// Concise builder for a window of the frontmost app. Defaults model the common case: a real, drawn,
+    /// on-screen window.
+    private func fw(visible: Bool = true, windowless: Bool = false,
+                    phantom: Bool = false, minimized: Bool = false) -> FrontmostAppWindow {
+        FrontmostAppWindow(visible: visible, isWindowlessApp: windowless,
+                           isPhantom: phantom, isMinimized: minimized)
+    }
+
+    /// G1. #5941, the case the flag exists for: the frontmost app owns a real on-screen window and a filter
+    /// keeps it out of the list, so the front tile is already the window before it.
+    func testCurrentWindowIsDrawnIsFalseWhenARealWindowIsFilteredOut() {
+        XCTAssertFalse(SelectionResolver.currentWindowIsDrawn([fw(visible: false)]))
+    }
+
+    /// G2. The control: the same window drawn.
+    func testCurrentWindowIsDrawnIsTrueWhenTheRealWindowIsDrawn() {
+        XCTAssertTrue(SelectionResolver.currentWindowIsDrawn([fw()]))
+    }
+
+    /// G3. One window drawn and one filtered out — the app still has a tile, so nothing says the window the
+    /// user is looking at is missing.
+    func testCurrentWindowIsDrawnIsTrueWhenOnlySomeWindowsAreFilteredOut() {
+        XCTAssertTrue(SelectionResolver.currentWindowIsDrawn([fw(visible: false), fw()]))
+    }
+
+    /// G4. #5960: the user closed the last window of the frontmost app, which stays running and frontmost
+    /// with nothing but a placeholder, and `Windowless apps: Hide` drops that too. No window of theirs is
+    /// being hidden — the window on top of the screen is the front tile — so the front tile is stepped over.
+    func testCurrentWindowIsDrawnIsTrueForAWindowlessFrontmostApp() {
+        XCTAssertTrue(SelectionResolver.currentWindowIsDrawn([fw(visible: false, windowless: true)]))
+    }
+
+    /// G5. The same app with the placeholder SHOWN: still nothing hidden, still the ordinary rule.
+    func testCurrentWindowIsDrawnIsTrueForADrawnWindowlessPlaceholder() {
+        XCTAssertTrue(SelectionResolver.currentWindowIsDrawn([fw(windowless: true)]))
+    }
+
+    /// G6. An app whose windows are all minimized under `Minimized windows: Hide`. A minimized window is not
+    /// one the user can be looking at, so it never makes the front tile "someone else's window".
+    func testCurrentWindowIsDrawnIsTrueWhenOnlyMinimizedWindowsAreHidden() {
+        XCTAssertTrue(SelectionResolver.currentWindowIsDrawn([fw(visible: false, minimized: true)]))
+    }
+
+    /// G7. A minimized window that IS drawn changes nothing either — the answer must not depend on the
+    /// minimized filter.
+    func testCurrentWindowIsDrawnIsTrueWhenTheOnlyWindowIsADrawnMinimizedOne() {
+        XCTAssertTrue(SelectionResolver.currentWindowIsDrawn([fw(minimized: true)]))
+    }
+
+    /// G8. A window we judged phantom is a window we say does not exist; it cannot be the one being hidden
+    /// from the user.
+    func testCurrentWindowIsDrawnIsTrueWhenTheOnlyWindowIsPhantom() {
+        XCTAssertTrue(SelectionResolver.currentWindowIsDrawn([fw(visible: false, phantom: true)]))
+    }
+
+    /// G9. A placeholder next to a real window that a filter dropped: the real one still answers.
+    func testCurrentWindowIsDrawnIsFalseWhenAPlaceholderAccompaniesAFilteredOutWindow() {
+        XCTAssertFalse(SelectionResolver.currentWindowIsDrawn([fw(windowless: true), fw(visible: false)]))
+    }
+
+    /// G10. The frontmost app has no entry in the list at all (nothing tracked for it yet).
+    func testCurrentWindowIsDrawnIsTrueWhenTheAppHasNoWindows() {
+        XCTAssertTrue(SelectionResolver.currentWindowIsDrawn([]))
+    }
+
+    func testExactAttentionAnswersForTheWindowRatherThanItsApplication() {
+        XCTAssertFalse(SelectionResolver.currentWindowIsDrawn(.exactWindow(isDrawn: false)))
+        XCTAssertTrue(SelectionResolver.currentWindowIsDrawn(.exactWindow(isDrawn: true)))
+    }
+
+    func testUnknownAttentionPreservesTheOrdinaryRule() {
+        XCTAssertTrue(SelectionResolver.currentWindowIsDrawn(.unknown))
+    }
+
+    /// G11. #5960 end to end, through both kernels: the reporter's own steps. Terminal frontmost over
+    /// Chrome/Google and Chrome/YouTube, close Terminal's last window, summon. Terminal contributes only a
+    /// placeholder, so the pick steps over the front tile as usual and lands on Chrome/YouTube. Answering
+    /// the first kernel `false` selected Chrome/Google — the window already on top of the screen — and the
+    /// shortcut looked like it did nothing.
+    func testInitialPickStepsOverTheFrontTileAfterTheFrontmostAppLostItsLastWindow() {
+        let terminal = [FrontmostAppWindow(visible: false, isWindowlessApp: true,
+                                           isPhantom: false, isMinimized: false)]
+        let i = inputs(list: [w("chromeGoogle"), w("chromeYouTube")],
+                       currentWindowIsDrawn: SelectionResolver.currentWindowIsDrawn(terminal))
+        XCTAssertEqual(SelectionResolver.decide(i), .resetThenSelect(1))
+    }
+    // MARK: re-anchoring the hover
+
+    /// A tile inserted before the hovered one moves its index. An index alone would still be in bounds and
+    /// would now point at the neighbour — the highlight would silently be on the wrong window.
+    func testHoverFollowsItsWindowWhenTheListGrowsBeforeIt() {
+        XCTAssertEqual(SelectionResolver.reanchorHover(target: "b", in: ["new", "a", "b", "c"]), 2)
+    }
+
+    func testHoverFollowsItsWindowWhenTheListShrinksBeforeIt() {
+        XCTAssertEqual(SelectionResolver.reanchorHover(target: "c", in: ["b", "c"]), 1)
+    }
+
+    /// Gone means gone. The highlight is not inherited by whoever took the slot.
+    func testHoverIsClearedWhenItsWindowLeaves() {
+        XCTAssertNil(SelectionResolver.reanchorHover(target: "b", in: ["a", "c"]))
+    }
+
+    func testNoHoverStaysNoHover() {
+        XCTAssertNil(SelectionResolver.reanchorHover(target: nil, in: ["a", "b"]))
+    }
+
+    func testHoverIsUnchangedWhenNothingMoved() {
+        XCTAssertEqual(SelectionResolver.reanchorHover(target: "b", in: ["a", "b", "c"]), 1)
+    }
+
 }

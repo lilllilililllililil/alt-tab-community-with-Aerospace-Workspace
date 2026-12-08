@@ -62,12 +62,12 @@ class ATShortcut {
     func shouldTrigger() -> Bool {
         let session = SwitcherSession.current
         if scope == .global {
-            if triggerPhase == .down, session == nil || index == nil || index == session?.shortcutIndex {
+            if triggerPhase == .down, session == nil || index == nil || index == session?.shortcutIndex || id.hasPrefix("nextWindowShortcut") {
                 return true
             }
             if triggerPhase == .up, let session, index == nil || index == session.shortcutIndex,
                !session.forceDoNothingOnRelease, Preferences.effectiveShortcutStyle(session.shortcutIndex) == .focusOnRelease {
-                return true
+                return !deferHoldRelease(session, confirmed: true)
             }
         }
         if scope == .local {
@@ -78,10 +78,19 @@ class ATShortcut {
         return false
     }
 
-    func executeAction(_ isARepeat: Bool) {
+    func executeAction(_ isARepeat: Bool, _ pressedAt: DispatchTime?) {
         Logger.debug { self.id }
         ATShortcut.lastEventIsARepeat = isARepeat
-        ShortcutActions.execute(id)
+        ShortcutActions.execute(id, pressedAt: pressedAt)
+    }
+
+    private func deferHoldRelease(_ session: SwitcherSession, confirmed: Bool) -> Bool {
+        if let command = ModifierReleaseLog.windowCommandAwaited() {
+            KeyboardEventsTestable.expireUndeliveredCommand(command, session)
+            return true
+        }
+        session.pendingReleaseKeyDown = ModifierReleaseLog.pressAwaitedByRelease(shortcut.carbonModifierFlags.cleaned(), confirmed: confirmed)
+        return session.pendingReleaseKeyDown != nil
     }
 
     /// keyboard events can be unreliable. They can arrive in the wrong order, or may never arrive
@@ -93,15 +102,22 @@ class ATShortcut {
     /// Knowing this, we handle these edge-cases by double checking if holdShortcut is UP, when any shortcut state is UP
     /// If it is, then we trigger the holdShortcut action
     ///
-    /// Call it on the session's own holdShortcut, from `settleLostHoldRelease()`. It used to run per
-    /// shortcut inside the matching loop, which left the outcome to the dictionary's iteration order: fired
-    /// after `nextWindowShortcut` had cycled, the release commits one tile PAST what the user asked for.
-    func settleLostRelease() {
+    /// Call it ONCE, on the session's own holdShortcut, from `settleLostHoldRelease()` — never per shortcut
+    /// inside the matching loop, where the dictionary's iteration order decides the outcome: fired after
+    /// `nextWindowShortcut` has cycled, the release commits one tile PAST what the user asked for.
+    func settleLostRelease(_ recordedHoldRelease: Bool = false) {
         guard let session = SwitcherSession.current, !session.forceDoNothingOnRelease,
               Preferences.effectiveShortcutStyle(session.shortcutIndex) == .focusOnRelease,
               id == Preferences.indexToName("holdShortcut", session.shortcutIndex) else { return }
         let currentModifiers = cocoaToCarbonFlags(ModifierFlags.current)
-        guard currentModifiers != (currentModifiers | shortcut.carbonModifierFlags) else { return }
+        let isUpNow = currentModifiers != (currentModifiers | shortcut.carbonModifierFlags)
+        // Up now, OR the passive input log paired this Carbon hotkey with a physical release. The second
+        // reading survives either main-runloop drain order and cannot mistake a later held modifier for this
+        // gesture's state.
+        guard isUpNow || recordedHoldRelease, !deferHoldRelease(session, confirmed: recordedHoldRelease) else { return }
+        if !isUpNow {
+            Logger.debug { "settling \(self.id) on the physical release paired with this hotkey" }
+        }
         state = .up
         ShortcutActions.execute(id)
     }
@@ -112,6 +128,11 @@ class ATShortcut {
             KeyRepeatTimer.stopTimerForRepeatingKey(id)
         }
     }
+}
+
+enum WindowCommandAction: String, CaseIterable {
+    case close = "closeWindowShortcut"
+    case quit = "quitAppShortcut"
 }
 
 enum ShortcutTriggerPhase {
@@ -127,14 +148,6 @@ enum ShortcutState {
 enum ShortcutScope {
     case global
     case local
-}
-
-extension NSEvent.ModifierFlags {
-    // NSEvent.addLocalMonitorForEvents may return events with broken modifiers (e.g. [.NSEventModifierFlagOption, .NSEventModifierFlagFunction, 0x120])
-    // we filter modifiers to only include valid modifiers; which doesn't include fn as we don't support it as a modifier
-    func cleaned() -> Self {
-        return self.intersection([.command, .shift, .option, .control, .capsLock])
-    }
 }
 
 typealias CarbonModifierFlags = UInt32

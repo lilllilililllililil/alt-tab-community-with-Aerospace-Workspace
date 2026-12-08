@@ -2,6 +2,12 @@ import Cocoa
 
 // TODO: underlying content scrolls if both Mission Control and App Expose use 4-finger swipes or are off in Trackpad settings. It doesn't scroll if any of them use 3-finger swipe though.
 class TrackpadEvents {
+    static func stopForRecovery() {
+        shouldBeEnabled = false
+        if let absorbTap { CFMachPortInvalidate(absorbTap) }
+        if let detectTap { CFMachPortInvalidate(detectTap) }
+    }
+
     /// Detection. LISTEN-ONLY on purpose: an active tap on `cghidEventTap` makes the WindowServer wait for
     /// our callback on EVERY gesture event before it processes anything queued behind it — including the
     /// mouse-moves that carry the cursor. Gesture events flow the whole time a finger is on the trackpad,
@@ -24,13 +30,13 @@ class TrackpadEvents {
     /// `shouldBeEnabled` takes; a lock here would sit in the input hot path to buy nothing.
     private static var absorbGestures = false
     private static var shouldBeEnabled: Bool!
-    private static var cursorMovedDistance = CGFloat(0.0)
     /// All of the trigger's state. Owned here, mutated only from the tap thread and from `reset`'s hop
     /// onto that thread.
     static let triggerKernel = GestureTriggerKernel()
 
     static func observe() {
         observe_()
+        guard !StartupRecovery.isRecovering else { return }
         TrackpadEvents.toggle(Preferences.nextWindowGesture != .disabled)
         ScrollwheelEvents.observe()
     }
@@ -47,9 +53,9 @@ class TrackpadEvents {
     }
 
     static func reEnableTapIfNeeded() {
-        guard let detectTap, shouldBeEnabled, !CGEvent.tapIsEnabled(tap: detectTap) else { return }
-        Logger.warning { "" }
-        CGEvent.tapEnable(tap: detectTap, enable: true)
+        if CGEvent.reEnableTapIfNeeded(detectTap, wanted: shouldBeEnabled) {
+            Logger.warning { "" }
+        }
     }
 
     /// Called from the main thread (`App.hideUi`), while the detectors it clears are otherwise only ever
@@ -77,21 +83,17 @@ class TrackpadEvents {
         // the detecting tap writes, so detection has to run first — i.e. be created LAST. Created the
         // other way round, `absorbGestures` was always one event stale, which would leak precisely the
         // event that fires the trigger.
-        absorbTap = CGEvent.tapCreate(
+        absorbTap = CGEvent.createInputTap(control: "trackpad",
             tap: .cghidEventTap,
-            place: .headInsertEventTap,
             options: .defaultTap,
             eventsOfInterest: NSEvent.EventTypeMask.gesture.rawValue,
-            callback: absorbEvent,
-            userInfo: nil)
-        detectTap = CGEvent.tapCreate(
+            callback: absorbEvent)
+        detectTap = CGEvent.createInputTap(control: "trackpad-detect",
             tap: .cghidEventTap, // we need raw data
-            place: .headInsertEventTap,
             options: .listenOnly, // see `detectTap`: an active tap here gates the cursor on us (#5911)
             eventsOfInterest: NSEvent.EventTypeMask.gesture.rawValue,
-            callback: handleEvent,
-            userInfo: nil)
-        guard let detectTap, let absorbTap else { App.restart(); return }
+            callback: handleEvent)
+        guard let detectTap, let absorbTap else { StartupRecovery.failed("trackpad"); return }
         CGEvent.tapEnable(tap: absorbTap, enable: false)
         for tap in [absorbTap, detectTap] {
             let runLoopSource = CFMachPortCreateRunLoopSource(nil, tap, 0)
@@ -138,12 +140,16 @@ class TrackpadEvents {
     }
 
     private static func touchEventHandler(_ cgEvent: CGEvent) -> Bool {
-        guard let nsEvent = cgEvent.toNSEvent() else { return false } // don't absorb the touch event
+        guard let nsEvent = cgEvent.toNSEvent() else {
+            logFirstGesture { "gesture decode: the CGEvent did not convert to an NSEvent" }
+            return false // don't absorb the touch event
+        }
         // Gesture detection only applies to indirect (trackpad) touches. Drop direct touches up front
         // (touchscreen, Touch Bar): they aren't trackpad fingers and have no `normalizedPosition`, so
         // they'd break the gesture math and make the getter throw. This does NOT cover Universal
         // Control touches (those report as .indirect); `safeNormalizedPosition` guards those reads.
         let touches = nsEvent.allTouches().filter { $0.type == .indirect }
+        if !didLogFirstGesture { reportFirstDecode(touches) }
         // macOS often sends faulty events with no touches between valid events; we ignore these as they would break our gesture logic
         guard touches.count > 0 else  { return false }
         let touchesDown = touches.filter { $0.phase == .began || $0.phase == .moved || $0.phase == .stationary }
@@ -179,6 +185,42 @@ class TrackpadEvents {
             App.showUiOrCycleSelection(Preferences.gestureIndex, false)
         }
         return true // absorb the touch event, so the focused app doesn't also act on it
+    }
+
+    /// **One line per launch on the first gesture that reaches the decoder**, so a run's log says whether
+    /// this macOS still hands us what the gesture math needs: an `NSEvent` out of the tap's `CGEvent`, its
+    /// trackpad touches, and a readable `normalizedPosition` on each. Every one of those is a private
+    /// bridge Apple rewrites freely, and a break in any of them is silent (the swipe simply never triggers).
+    /// Logged from the tap thread; both counters are only ever touched there.
+    private static var didLogFirstGesture = false
+    /// An empty event is normal between valid ones, so a swipe that decodes is always reported from a real
+    /// touch. **A run of them is the break itself** — events arriving with nothing in them is what a rewritten
+    /// bridge looks like from here — and it has to be told apart from a trackpad nobody touched, which
+    /// produces no event at all. So a report is forced once this many have arrived with no touch.
+    private static let emptyTouchEventsBeforeReporting = 20
+    private static var emptyTouchEvents = 0
+
+    private static func reportFirstDecode(_ touches: Set<NSTouch>) {
+        if touches.isEmpty {
+            emptyTouchEvents += 1
+            guard emptyTouchEvents >= emptyTouchEventsBeforeReporting else { return }
+        }
+        logFirstGesture { describeDecodedGesture(touches) }
+    }
+
+    private static func logFirstGesture(_ line: () -> String) {
+        guard !didLogFirstGesture else { return }
+        didLogFirstGesture = true
+        let text = line()
+        Logger.info { text }
+    }
+
+    /// The touch count comes first in the line either way, so a reader can judge it without parsing prose.
+    private static func describeDecodedGesture(_ touches: Set<NSTouch>) -> String {
+        guard !touches.isEmpty else { return "gesture decode: 0 touches on \(emptyTouchEvents) events" }
+        let readable = touches.filter { safeNormalizedPosition($0) != nil }.count
+        let position = readable == touches.count ? "position ok" : "position unavailable on \(touches.count - readable)"
+        return "gesture decode: \(touches.count) touches, \(position)"
     }
 
     /// `NSTouch.identity` is an opaque object; its description is all we need, since `GestureTracker`
@@ -221,7 +263,11 @@ class TrackpadEvents {
         }
         if activeTouches.count > 1 {
             ScrollwheelEvents.toggle(true)
-            CursorEvents.deadZoneInitialPosition = nil
+            let session = SwitcherSession.current
+            DispatchQueue.main.async { [weak session] in
+                guard let session, SwitcherSession.current === session else { return }
+                CursorEvents.resetDeadzone()
+            }
             NavigationSwipeDetector.hasDetected(activeTouches, touchesDownIds)
         }
         // if activeTouches.count == 1, ignore (finger is in pointer-mode)

@@ -25,16 +25,46 @@ enum ShortcutActions {
                 case .closeSwitcher: App.hideUi()
             }
         }),
-        ShortcutAction(id: "closeWindowShortcut", perform: { Windows.selectedWindow()?.close() }),
-        ShortcutAction(id: "minDeminWindowShortcut", perform: { Windows.selectedWindow()?.minDemin() }),
-        ShortcutAction(id: "toggleFullscreenWindowShortcut", perform: { Windows.selectedWindow()?.toggleFullscreen() }),
-        ShortcutAction(id: "quitAppShortcut", perform: { Windows.selectedWindow()?.application.quit() }),
-        ShortcutAction(id: "hideShowAppShortcut", perform: { Windows.selectedWindow()?.application.hideOrShow() }),
+        ShortcutAction(id: WindowCommandAction.close.rawValue, perform: { perform(.close, on: Windows.selectedWindow()) }),
+        ShortcutAction(id: "minDeminWindowShortcut", perform: { onSelectedWindow { $0.minDemin() } }),
+        ShortcutAction(id: "toggleFullscreenWindowShortcut", perform: { onSelectedWindow { $0.toggleFullscreen() } }),
+        ShortcutAction(id: WindowCommandAction.quit.rawValue, perform: { perform(.quit, on: Windows.selectedWindow()) }),
+        ShortcutAction(id: "hideShowAppShortcut", perform: { onSelectedWindow { $0.application.hideOrShow() } }),
         ShortcutAction(id: "searchShortcut", perform: {
             guard SwitcherSession.isActive else { return }
             TilesView.toggleSearchModeFromShortcut()
         }),
     ]
+
+    /// Acting on a tile is a commitment to THAT window, so from here the selection follows it by id rather
+    /// than being re-derived as the default pick. Every one of these actions reorders the list under the
+    /// open switcher — fullscreen moves the window to its own Space, minimize/hide/quit move the MRU — and
+    /// the default pick means "the second visible window", so it stayed on the SLOT while the window the
+    /// user aimed at slid out of it. Live: F fullscreened the selected window, the list reordered, and a
+    /// second F to undo fullscreened a different app's window instead (measured live).
+    private static func onSelectedWindow(_ act: (Window) -> Void) {
+        guard let window = Windows.selectedWindow() else { return }
+        Windows.commitToActionTarget(window, closesOneTab: false)
+        act(window)
+    }
+
+    /// A delayed destructive command owns the identity from its physical press, even if a catalogue
+    /// update has since placed a different window at the same index.
+    static func executeWindowCommand(_ action: WindowCommandAction, target: String, isARepeat: Bool) {
+        guard let window = Windows.list.first(where: { $0.id == target }), Windows.shouldDisplay(window) else { return }
+        ATShortcut.lastEventIsARepeat = isARepeat
+        Logger.debug { action.rawValue }
+        perform(action, on: window)
+    }
+
+    private static func perform(_ action: WindowCommandAction, on window: Window?) {
+        guard let window else { return }
+        Windows.commitToActionTarget(window, closesOneTab: action == .close)
+        switch action {
+        case .close: window.close()
+        case .quit: window.application.quit()
+        }
+    }
 
     private static let byId: [String: ShortcutAction] = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
 
@@ -42,7 +72,7 @@ enum ShortcutActions {
         byId[id]
     }
 
-    static func execute(_ id: String) {
+    static func execute(_ id: String, pressedAt: DispatchTime? = nil) {
         if let action = find(id) {
             action.perform()
             return
@@ -52,7 +82,7 @@ enum ShortcutActions {
             return
         }
         if id.hasPrefix("nextWindowShortcut") {
-            App.showUiOrCycleSelection(Preferences.nameToIndex(id), false)
+            App.showUiOrCycleSelection(Preferences.nameToIndex(id), false, pressedAt)
         }
     }
 }

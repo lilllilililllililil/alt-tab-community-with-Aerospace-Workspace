@@ -16,4 +16,16 @@ final class DisplaySelectionResolverTests: XCTestCase {
     func testNoConnectedDisplayReturnsNil() {
         XCTAssertNil(DisplaySelectionResolver.preferredUuid("studio", [], "built-in"))
     }
+
+    func testNothingRecordedUsesActiveDisplay() {
+        XCTAssertEqual(DisplaySelectionResolver.preferredUuid(nil, ["built-in", "studio"], "studio"), "studio")
+    }
+
+    func testFocusRightAfterClickIsNotActivity() {
+        XCTAssertFalse(DisplaySelectionResolver.focusIsActivity(secondsSinceClick: 0.2))
+    }
+
+    func testFocusLongAfterClickIsActivity() {
+        XCTAssertTrue(DisplaySelectionResolver.focusIsActivity(secondsSinceClick: 5))
+    }
 }

@@ -1,10 +1,37 @@
 import Cocoa
+#if DEBUG
+import IOSurface
+#endif
 
-class PreviewPanel: NSPanel {
+class PreviewPanel: NSPanel, SwitcherAuxiliarySurface {
     private static let previewView = LightImageView()
     private static let borderView = BorderView()
     private static var currentId: CGWindowID?
     static var shared: PreviewPanel!
+    private(set) static var windowId: CGWindowID?
+
+    #if DEBUG
+    static var qaWindowId: CGWindowID? { shared?.isVisible == true ? currentId : nil }
+
+    /// Read the displayed layer itself: a queued request or cached thumbnail does not prove a sharp Preview landed.
+    static var qaPixelSize: CGSize? {
+        guard qaWindowId != nil, let contents = previewView.imageLayer.contents else { return nil }
+        let value = contents as CFTypeRef
+        if CFGetTypeID(value) == CGImage.typeID {
+            return unsafeBitCast(value, to: CGImage.self).size()
+        }
+        if CFGetTypeID(value) == IOSurfaceGetTypeID() {
+            let surface = unsafeBitCast(value, to: IOSurfaceRef.self)
+            return CGSize(width: IOSurfaceGetWidth(surface), height: IOSurfaceGetHeight(surface))
+        }
+        return nil
+    }
+    #endif
+
+    /// `.titled` would make it eligible, and the preview outlives the switcher after a focus (`beginHideUi`'s
+    /// `keepPreview`): ordering out the key `TilesPanel` once the target is front made AppKit hand key to this
+    /// panel, so AltTab took the keyboard back from the window just focused (#6113, QA S-21).
+    override var canBecomeKey: Bool { false }
 
     /// this allows the window to be above the menubar when its origin.y is set to 0
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
@@ -13,26 +40,20 @@ class PreviewPanel: NSPanel {
 
     convenience init() {
         self.init(contentRect: .zero, styleMask: [.nonactivatingPanel, .titled, .fullSizeContentView], backing: .buffered, defer: false)
-        isFloatingPanel = true
-        animationBehavior = .none
-        hidesOnDeactivate = false
-        titleVisibility = .hidden
+        applyFloatingPanelChrome()
         titlebarAppearsTransparent = true
-        backgroundColor = .clear
         contentView = Self.previewView
         Self.borderView.autoresizingMask = [.width, .height]
         Self.previewView.addSubview(Self.borderView)
-        // triggering AltTab before or during Space transition animation brings the window on the Space post-transition
-        collectionBehavior = .canJoinAllSpaces
-        // helps filter out this window from the thumbnails
-        setAccessibilitySubrole(.unknown)
         Self.shared = self
+        Self.windowId = CGWindowID(windowNumber)
     }
 
-    static func show(_ id: CGWindowID, _ preview: CALayerContents, _ position: CGPoint, _ size: CGSize) {
-        repositionAndResize(position, size)
+    /// `area` is top-left global: what the preview's capture covers, which a sheet can make larger than the window
+    static func show(_ id: CGWindowID, _ preview: CALayerContents, _ area: CGRect) {
+        repositionAndResize(area)
         if id != currentId {
-            previewView.updateContents(preview, size)
+            previewView.updateContents(preview, area.size)
         }
         if id != currentId || !Self.shared.isVisible {
             if Preferences.previewFadeInAnimation {
@@ -53,10 +74,10 @@ class PreviewPanel: NSPanel {
         }
     }
 
-    static func updateIfShowing(_ id: CGWindowID?,  _ preview: CALayerContents, _ position: CGPoint, _ size: CGSize) {
+    static func updateIfShowing(_ id: CGWindowID?, _ preview: CALayerContents, _ area: CGRect) {
         if Self.shared.isVisible && id == currentId {
-            repositionAndResize(position, size)
-            previewView.updateContents(preview, size)
+            repositionAndResize(area)
+            previewView.updateContents(preview, area.size)
         }
     }
 
@@ -64,7 +85,8 @@ class PreviewPanel: NSPanel {
     /// frame in this static view for the rest of the app's lifetime, defeating the session-scoped
     /// Preview-frame cache's release-on-hide (#5861).
     static func hide() {
-        Self.shared.orderOut(nil)
+        if Self.shared.isVisible { Self.shared.orderOut(nil) }
+        guard currentId != nil else { return }
         previewView.releaseImage()
         currentId = nil
     }
@@ -80,12 +102,13 @@ class PreviewPanel: NSPanel {
         }
     }
 
-    private static func repositionAndResize( _ position: CGPoint, _ size: CGSize) {
-        var frame = NSRect(origin: position, size: size)
+    private static func repositionAndResize(_ area: CGRect) {
+        var frame = area
         // Flip Y coordinate from Quartz (0,0 at bottom-left) to Cocoa coordinates (0,0 at top-left)
         // Always use the primary screen as reference since all coordinates are relative to it
         frame.origin.y = NSScreen.screens.first!.frame.maxY - frame.maxY
         Self.shared.setFrame(frame, display: false)
+        SearchDiscoveryHint.shared.refreshAfterVisibleWork()
     }
 }
 

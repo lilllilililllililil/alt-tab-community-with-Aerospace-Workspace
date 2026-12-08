@@ -42,10 +42,22 @@ class PreferencesEvents {
     static func initialize() {
         guard !initialized else { return }
         initialized = true
+        #if DEBUG
+        if !Preferences.qaPristine { UserDefaultsEvents.observe() }
+        #else
         UserDefaultsEvents.observe()
+        #endif
         ControlsTab.initializePreferencesDependentState()
+        #if DEBUG
+        if !Preferences.qaPristine && !QaLifecycle.enabled { applyUpdatePolicyPreference() }
+        #else
         applyUpdatePolicyPreference()
+        #endif
         TrackpadEvents.toggle(Preferences.nextWindowGesture != .disabled)
+        LatestActivityScreen.applyPreference()
+        #if DEBUG
+        guard !Preferences.qaPristine && !QaLifecycle.enabled else { return }
+        #endif
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
             LoginItem.applyCurrentPreference()
         }
@@ -60,7 +72,9 @@ class PreferencesEvents {
             }
             return
         }
+        SearchDiscoveryHint.shared.cancel()
         ControlsTab.preferenceChanged(key)
+        if key == "showOnScreen" { LatestActivityScreen.applyPreference() }
         switch key {
         case "menubarIcon", "menubarIconShown": applyMenubarPreferencesIfReady()
         case "nextWindowGesture": TrackpadEvents.toggle(Preferences.nextWindowGesture != .disabled)
@@ -73,7 +87,7 @@ class PreferencesEvents {
     }
 
     private static func applyMenubarPreferencesIfReady() {
-        guard Menubar.statusItem != nil else { return }
+        guard Menubar.isInitialized else { return }
         Menubar.menubarIconCallback(nil)
     }
 
