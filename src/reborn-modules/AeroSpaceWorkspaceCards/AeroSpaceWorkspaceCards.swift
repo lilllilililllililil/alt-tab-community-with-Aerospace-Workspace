@@ -774,8 +774,8 @@ final class AeroSpaceWorkspaceCards {
 
     func card(for window: Window) -> Card? { window.cgWindowId.flatMap { cardsByRepresentative[$0] } }
 
-    func previewSize(for window: Window, fallback: NSSize?) -> NSSize? {
-        guard card(for: window) != nil else { return fallback }
+    func previewSize(for window: Window) -> NSSize? {
+        guard card(for: window) != nil else { return nil }
         let height = TileView.maxThumbnailHeight() - Appearance.edgeInsetsSize * 2 - Appearance.intraCellPadding - Appearance.iconSize
         return NSSize(width: height * Self.proxyAspectRatio.width / Self.proxyAspectRatio.height, height: height)
     }
@@ -926,6 +926,8 @@ final class AeroSpaceWorkspaceCards {
         view.label.setWidth(max(1, view.frame.width - titleX - Appearance.edgeInsetsSize - view.statusIcons.totalWidth))
     }
 
+    /// TileViews are recycled. AltTab restores title geometry and thumbnail visibility on every reuse,
+    /// before this runs; only the card's own layers and the hidden app icon are left to undo.
     private func clearPresentation(in view: TileView) {
         view.aeroSpacePreviewLayers.forEach { $0.removeFromSuperlayer() }
         view.aeroSpaceIconLayers.forEach { $0.removeFromSuperlayer() }
@@ -933,23 +935,6 @@ final class AeroSpaceWorkspaceCards {
         view.aeroSpacePreviewLayers.removeAll(keepingCapacity: true)
         view.aeroSpaceIconLayers.removeAll(keepingCapacity: true)
         view.aeroSpaceDecorationLayers.removeAll(keepingCapacity: true)
-
-        // TileViews are recycled. Always restore AltTab's native title geometry so workspace-card
-        // presentation cannot leak into ordinary cards or the selected/current application title.
-        let edgeInsets = Appearance.edgeInsetsSize
-        let contentWidth = view.frame.width - edgeInsets * 2
-        let standardLabelWidth = contentWidth - view.appIcon.frame.width - Appearance.appIconLabelSpacing - view.statusIcons.totalWidth
-        if App.shared.userInterfaceLayoutDirection == .leftToRight {
-            view.label.frame.origin.x = view.appIcon.frame.maxX + Appearance.appIconLabelSpacing
-        } else {
-            view.label.frame.origin.x = edgeInsets + contentWidth - view.appIcon.frame.width - Appearance.appIconLabelSpacing - standardLabelWidth
-        }
-        view.label.setWidth(max(1, standardLabelWidth))
-        view.label.maximumNumberOfLines = 1
-        view.label.usesSingleLineMode = true
-        view.label.cell?.wraps = false
-
-        view.thumbnail.isHidden = Appearance.hideThumbnails
         view.appIcon.isHidden = false
     }
 

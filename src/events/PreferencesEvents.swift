@@ -12,6 +12,7 @@ class PreferencesEvents {
         "appearanceSize",
         "appearanceTheme",
         "showOnScreen",
+        "preferredScreen",
     ]
 
     /// True if `key` is an indexed override of one of the 5 overridable appearance prefs
@@ -41,10 +42,22 @@ class PreferencesEvents {
     static func initialize() {
         guard !initialized else { return }
         initialized = true
+        #if DEBUG
+        if !Preferences.qaPristine { UserDefaultsEvents.observe() }
+        #else
         UserDefaultsEvents.observe()
+        #endif
         ControlsTab.initializePreferencesDependentState()
+        #if DEBUG
+        if !Preferences.qaPristine && !QaLifecycle.enabled { applyUpdatePolicyPreference() }
+        #else
         applyUpdatePolicyPreference()
+        #endif
         TrackpadEvents.toggle(Preferences.nextWindowGesture != .disabled)
+        LatestActivityScreen.applyPreference()
+        #if DEBUG
+        guard !Preferences.qaPristine && !QaLifecycle.enabled else { return }
+        #endif
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
             LoginItem.applyCurrentPreference()
         }
@@ -59,20 +72,22 @@ class PreferencesEvents {
             }
             return
         }
+        SearchDiscoveryHint.shared.cancel()
         ControlsTab.preferenceChanged(key)
+        if key == "showOnScreen" { LatestActivityScreen.applyPreference() }
         switch key {
         case "menubarIcon", "menubarIconShown": applyMenubarPreferencesIfReady()
         case "nextWindowGesture": TrackpadEvents.toggle(Preferences.nextWindowGesture != .disabled)
         case "startAtLogin": LoginItem.applyCurrentPreference()
         case "updatePolicy": applyUpdatePolicyPreference()
-        case let k where preferencesRequiringUiReset.contains(k) && TilesPanel.shared != nil: App.resetPreferencesDependentComponents()
-        case let k where (isOverrideKey(k) || isPerShortcutGroupingKey(k)) && TilesPanel.shared != nil: App.resetPreferencesDependentComponents()
+        case let k where preferencesRequiringUiReset.contains(k): App.resetPreferencesDependentComponents()
+        case let k where isOverrideKey(k) || isPerShortcutGroupingKey(k): App.resetPreferencesDependentComponents()
         default: break
         }
     }
 
     private static func applyMenubarPreferencesIfReady() {
-        guard Menubar.statusItem != nil else { return }
+        guard Menubar.isInitialized else { return }
         Menubar.menubarIconCallback(nil)
     }
 

@@ -10,7 +10,7 @@ private struct SettingsSectionDefinition {
     /// exactly once, in `addSection`.
     let builder: () -> NSView
     /// Optional hook for sections whose searchable content includes sidebar rows that are rebuilt
-    /// *after* the initial build (ControlsTab's shortcut rows). When set, `addSection` skips
+    /// *after* the initial build. When set, `addSection` skips
     /// `SidebarListRow`s in the build-time walk — they'd otherwise be captured as base targets that
     /// go stale on the next rebuild — and this closure re-registers the current rows into the
     /// section's *dynamic* search content (at build time, and again after each rebuild via
@@ -124,9 +124,7 @@ private final class SettingsSidebarCellView: NSTableCellView {
         let selected = backgroundStyle == .emphasized
         titleLabel.font = NSFont.systemFont(ofSize: 13.5, weight: .medium)
         titleLabel.textColor = selected ? .white : .labelColor
-        if #available(macOS 10.14, *) {
-            iconView.contentTintColor = selected ? .white : .secondaryLabelColor
-        }
+        iconView.contentTintColor = selected ? .white : .secondaryLabelColor
     }
 }
 
@@ -159,18 +157,12 @@ private final class SidebarSearchField: NSSearchField {
 
 class SettingsWindow: NSWindow {
     static let contentWidth = CGFloat(710)
-    static let width = contentWidth
     /// Horizontal margin inside each section between the section's container and the
     /// TableGroupView's rounded background, so the gray-bg blocks "float" inside the section
     /// rather than extend edge-to-edge. The window width includes 2× this on top of the regular
     /// `contentWidth`, so TGVs keep their natural width and gain a visible gutter on each side.
     static let sectionContentHorizontalMargin = CGFloat(15)
-    static let sidebarActionButtonHeight: CGFloat = {
-        let button = NSButton(title: " ", target: nil, action: nil)
-        button.bezelStyle = .rounded
-        return button.fittingSize.height
-    }()
-    private static let sidebarWidth = CGFloat(175)
+    static let sidebarWidth = max(175, makeQuitButton().intrinsicContentSize.width.rounded(.up) + 2 * sidebarHorizontalPadding)
     /// Outer left pad between the splitview divider and the TableGroupView background. Kept
     /// symmetric with `contentTrailingPadding` so the visible TGV "shoulders" match on both sides.
     private static let contentHorizontalPadding = CGFloat(5)
@@ -190,9 +182,10 @@ class SettingsWindow: NSWindow {
     private static let sectionSelectionTriggerRatioWhenScrollingUp = CGFloat(0.6)
     private static let sectionSelectionDirectionDeltaThreshold = CGFloat(0.25)
     private static let minWindowHeight = CGFloat(400)
-    private static let defaultWindowHeight = CGFloat(570)
+    private static let defaultWindowHeight = CGFloat(600)
     private static let sidebarTopInset = CGFloat(40)
-    private static let sidebarHorizontalPadding = CGFloat(10)
+    private static let logoIconSize = NSSize(width: 48, height: 48)
+    static let sidebarHorizontalPadding = CGFloat(10)
     /// Padding inside the row's cell view between the cell's leading edge and the icon.
     /// `NSTableView.style = .sourceList` already inserts the cell content into its rounded
     /// highlight pill, so we only add a small visual breathing-room here.
@@ -204,8 +197,7 @@ class SettingsWindow: NSWindow {
     private static let controlHighlightMaxCornerRadius = CGFloat(9)
     static var shared: SettingsWindow!
 
-    static var canBecomeKey_ = true
-    override var canBecomeKey: Bool { Self.canBecomeKey_ }
+    override var canBecomeKey: Bool { SecondaryWindows.canBecomeKey }
 
     private let splitViewController = NSSplitViewController()
     private let sidebarContainer = NSView()
@@ -216,7 +208,7 @@ class SettingsWindow: NSWindow {
     private let rightScrollView = NSScrollView()
     private let sectionsDocumentView = SettingsFlippedView(frame: .zero)
     private let sectionsStack = NSStackView()
-    private let quitButton = NSButton(title: String(format: NSLocalizedString("Quit %@", comment: "%@ is AltTab"), App.name), target: nil, action: #selector(NSApplication.terminate(_:)))
+    private let quitButton = SettingsWindow.makeQuitButton()
     private var sections = [SettingsSection]()
     private var visibleSections = [SettingsSection]()
     private var selectedSectionId: String?
@@ -269,10 +261,8 @@ class SettingsWindow: NSWindow {
         let toolbar = NSToolbar(identifier: "SettingsToolbar")
         toolbar.showsBaselineSeparator = false
         self.toolbar = toolbar
-        if #available(macOS 11.0, *) {
-            toolbarStyle = .unified
-            titlebarSeparatorStyle = .none
-        }
+        toolbarStyle = .unified
+        titlebarSeparatorStyle = .none
     }
 
     private func setupView() {
@@ -304,7 +294,8 @@ class SettingsWindow: NSWindow {
     }
 
     private func setupSidebar() {
-        setupSearchField(sidebarContainer)
+        let logo = setupLogo(sidebarContainer)
+        setupSearchField(sidebarContainer, below: logo)
         setupQuitButton(sidebarContainer)
         setupSidebarTable(sidebarContainer)
         // Match macOS System Settings: Tab cycles between the search field and the sidebar
@@ -320,9 +311,7 @@ class SettingsWindow: NSWindow {
         rightScrollView.hasVerticalScroller = true
         rightScrollView.hasHorizontalScroller = false
         rightScrollView.scrollerStyle = .overlay
-        if #available(macOS 11.0, *) {
-            rightScrollView.automaticallyAdjustsContentInsets = false
-        }
+        rightScrollView.automaticallyAdjustsContentInsets = false
         rightScrollView.contentInsets = NSEdgeInsetsZero
         rightScrollView.scrollerInsets = NSEdgeInsetsZero
         rightScrollView.translatesAutoresizingMaskIntoConstraints = false
@@ -365,21 +354,32 @@ class SettingsWindow: NSWindow {
         NotificationCenter.default.addObserver(self, selector: #selector(contentViewBoundsDidChange), name: NSView.boundsDidChangeNotification, object: rightScrollView.contentView)
     }
 
-    private func setupSearchField(_ parent: NSView) {
+    /// The app icon and name atop the sidebar, so the window reads as AltTab's at a glance.
+    private func setupLogo(_ parent: NSView) -> NSView {
+        let icon = NSImageView(image: NSImage(cgImage: App.appIcon, size: Self.logoIconSize))
+        icon.translatesAutoresizingMaskIntoConstraints = false
+        icon.fit(Self.logoIconSize.width, Self.logoIconSize.height)
+        let name = NSTextField(labelWithString: App.name)
+        name.font = .systemFont(ofSize: 15, weight: .semibold)
+        let logo = NSStackView(views: [icon, name])
+        logo.translatesAutoresizingMaskIntoConstraints = false
+        logo.spacing = 8
+        logo.alignment = .centerY
+        parent.addSubview(logo)
+        NSLayoutConstraint.activate([
+            logo.topAnchor.constraint(equalTo: parent.topAnchor, constant: Self.sidebarTopInset),
+            logo.leadingAnchor.constraint(equalTo: parent.leadingAnchor, constant: Self.sidebarHorizontalPadding + 2),
+        ])
+        return logo
+    }
+
+    private func setupSearchField(_ parent: NSView, below logo: NSView) {
         searchField.delegate = self
-        searchField.placeholderString = NSLocalizedString("Search", comment: "")
-        searchField.sendsSearchStringImmediately = true
-        searchField.sendsWholeSearchString = true
-        searchField.bezelStyle = .roundedBezel
-        if #available(macOS 26.0, *) {
-            searchField.controlSize = .extraLarge
-        } else if #available(macOS 13.0, *) {
-            searchField.controlSize = .large
-        }
+        searchField.applySearchStyle()
         searchField.translatesAutoresizingMaskIntoConstraints = false
         parent.addSubview(searchField)
         NSLayoutConstraint.activate([
-            searchField.topAnchor.constraint(equalTo: parent.topAnchor, constant: Self.sidebarTopInset),
+            searchField.topAnchor.constraint(equalTo: logo.bottomAnchor, constant: 12),
             searchField.leadingAnchor.constraint(equalTo: parent.leadingAnchor, constant: Self.sidebarHorizontalPadding),
             searchField.trailingAnchor.constraint(equalTo: parent.trailingAnchor, constant: -Self.sidebarHorizontalPadding),
         ])
@@ -393,13 +393,10 @@ class SettingsWindow: NSWindow {
         sidebarTableView.headerView = nil
         sidebarTableView.intercellSpacing = NSSize(width: 0, height: 2)
         sidebarTableView.rowHeight = 30
-        sidebarTableView.selectionHighlightStyle = .sourceList
         sidebarTableView.backgroundColor = .clear
         sidebarTableView.focusRingType = .none
         sidebarTableView.usesAlternatingRowBackgroundColors = false
-        if #available(macOS 11.0, *) {
-            sidebarTableView.style = .sourceList
-        }
+        sidebarTableView.style = .sourceList
         sidebarTableView.delegate = self
         sidebarTableView.dataSource = self
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(rawValue: "SettingsSidebarColumn"))
@@ -423,7 +420,6 @@ class SettingsWindow: NSWindow {
 
     private func setupQuitButton(_ parent: NSView) {
         quitButton.toolTip = quitButton.title
-        quitButton.bezelStyle = .rounded
         quitButton.translatesAutoresizingMaskIntoConstraints = false
         parent.addSubview(quitButton)
         NSLayoutConstraint.activate([
@@ -433,12 +429,18 @@ class SettingsWindow: NSWindow {
         ])
     }
 
+    private static func makeQuitButton() -> NSButton {
+        let button = NSButton(title: String(format: NSLocalizedString("Quit %@", comment: "%@ is AltTab"), App.name), target: nil, action: #selector(NSApplication.terminate(_:)))
+        button.bezelStyle = .rounded
+        return button
+    }
+
     private func sectionDefinitions() -> [SettingsSectionDefinition] {
         [
             SettingsSectionDefinition(id: "appearance", title: NSLocalizedString("Appearance", comment: ""), symbol: .paintpalette, builder: AppearanceTab.initTab, registerDynamicSearchContent: nil),
             SettingsSectionDefinition(id: "controls", title: NSLocalizedString("Controls", comment: ""), symbol: .command, builder: ControlsTab.initTab, registerDynamicSearchContent: ControlsTab.registerSidebarRowsSearchContent),
             SettingsSectionDefinition(id: "general", title: NSLocalizedString("General", comment: ""), symbol: .gearshape, builder: GeneralTab.initTab, registerDynamicSearchContent: nil),
-            SettingsSectionDefinition(id: "exceptions", title: NSLocalizedString("Exceptions", comment: ""), symbol: .handRaised, builder: ExceptionsTab.initTab, registerDynamicSearchContent: nil),
+            SettingsSectionDefinition(id: "exceptions", title: NSLocalizedString("Exceptions", comment: ""), symbol: .handRaised, builder: ExceptionsTab.initTab, registerDynamicSearchContent: ExceptionsTab.registerSidebarRowsSearchContent),
         ]
     }
 
@@ -695,39 +697,6 @@ class SettingsWindow: NSWindow {
         })
     }
 
-    /// True iff any user-visible text in the view subtree matches `query`. Walks the same set of
-    /// view types as `collectSearchContent` (text fields, popups, segmented controls, buttons,
-    /// info popovers, text views) so the match semantics are consistent.
-    private static func subtreeContainsMatch(_ view: NSView, query: String) -> Bool {
-        if let tf = view as? NSTextField {
-            let s = SettingsWindow.trimmedText(tf.stringValue)
-            if !s.isEmpty, SettingsSearch.match(query, in: s) != nil { return true }
-        } else if let pop = view as? NSPopUpButton {
-            let title = SettingsWindow.trimmedText(pop.title)
-            if !title.isEmpty, SettingsSearch.match(query, in: title) != nil { return true }
-            for item in pop.itemTitles {
-                let s = SettingsWindow.trimmedText(item)
-                if !s.isEmpty, SettingsSearch.match(query, in: s) != nil { return true }
-            }
-        } else if let seg = view as? NSSegmentedControl {
-            for i in 0..<seg.segmentCount {
-                let s = SettingsWindow.trimmedText(seg.label(forSegment: i) ?? "")
-                if !s.isEmpty, SettingsSearch.match(query, in: s) != nil { return true }
-            }
-        } else if let btn = view as? NSButton {
-            let s = SettingsWindow.trimmedText(btn.title)
-            if !s.isEmpty, SettingsSearch.match(query, in: s) != nil { return true }
-        } else if let infoButton = view as? ClickHoverImageView {
-            for s in SettingsWindow.searchStrings(infoButton) {
-                if SettingsSearch.match(query, in: s) != nil { return true }
-            }
-        } else if let textView = view as? NSTextView {
-            let s = SettingsWindow.trimmedText(textView.string)
-            if !s.isEmpty, SettingsSearch.match(query, in: s) != nil { return true }
-        }
-        return view.subviews.contains { subtreeContainsMatch($0, query: query) }
-    }
-
     static func highlightTarget(_ infoButton: ClickHoverImageView) -> SettingsSearchHighlightTarget? {
         controlHighlightTarget(infoButton) {
             SettingsWindow.searchStrings(infoButton)
@@ -831,14 +800,6 @@ class SettingsWindow: NSWindow {
         return Array(Set(values))
     }
 
-    private static func searchStrings(_ segmentedControl: NSSegmentedControl) -> [String] {
-        var values = [String]()
-        (0..<segmentedControl.segmentCount).forEach {
-            appendTrimmed(segmentedControl.label(forSegment: $0) ?? "", &values)
-        }
-        return Array(Set(values))
-    }
-
     private static func searchStrings(_ infoButton: ClickHoverImageView) -> [String] {
         var values = [String]()
         infoButton.searchableStrings.forEach {
@@ -894,6 +855,11 @@ class SettingsWindow: NSWindow {
     }
 
     func beginSheetWithSearchHighlight(_ sheet: SheetWindow) {
+        #if DEBUG
+        if Preferences.qaPristine { sheet.animationBehavior = .none }
+        QaSheetAnimation.disable(on: sheet)
+        #endif
+        sheet.contentView?.layoutSubtreeIfNeeded()
         beginSheet(sheet) { [weak self] _ in
             self?.clearSheetHighlights(sheet)
         }
@@ -956,6 +922,7 @@ class SettingsWindow: NSWindow {
         targets.forEach { $0.clear() }
     }
 
+    // periphery:ignore:parameters notification - NotificationCenter selector signature
     @objc private func contentViewBoundsDidChange(_ notification: Notification) {
         let currentY = rightScrollView.contentView.bounds.minY
         if isProgrammaticScrollInProgress {
@@ -1069,6 +1036,12 @@ class SettingsWindow: NSWindow {
         hideAppIfLastWindowIsClosed()
         super.close()
     }
+
+#if DEBUG
+    func qaCloseWithoutHidingApp() {
+        super.close()
+    }
+#endif
 }
 
 extension SettingsWindow: NSWindowDelegate {
@@ -1090,7 +1063,8 @@ extension SettingsWindow: NSWindowDelegate {
         // Defer to the next runloop tick: tearing down view trees, removing observers,
         // and dropping the last strong ref to `self` while AppKit is still inside its own
         // close machinery causes objc_release crashes on re-entry.
-        DispatchQueue.main.async {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, SettingsWindow.shared === self else { return }
             AppearanceTab.cleanup()
             ControlsTab.cleanup()
             GeneralTab.cleanup()
@@ -1134,3 +1108,57 @@ extension SettingsWindow: NSTableViewDataSource, NSTableViewDelegate {
         selectSection(section, scroll: true, selectInSidebar: false)
     }
 }
+
+#if DEBUG
+extension SettingsWindow {
+    /// For `QaSurfaces`: the window at its default height rather than the one it was last left at, with nothing
+    /// in the search field, showing the section `id`.
+    func qaShow(_ id: String) {
+        if !searchField.stringValue.isEmpty {
+            searchField.stringValue = ""
+            applySearch("")
+        }
+        setContentSize(NSSize(width: contentRect(forFrameRect: frame).width, height: Self.defaultWindowHeight))
+        navigateToSection(id)
+        qaHideScrollers()
+    }
+
+    func qaHideScrollers() {
+        sidebarScrollView.verticalScroller?.alphaValue = 0
+        rightScrollView.verticalScroller?.alphaValue = 0
+    }
+
+    static func qaDiscard() {
+        guard let window = shared else { return }
+        if let sheet = window.attachedSheet {
+            sheet.animationBehavior = .none
+            QaSheetAnimation.disable(on: sheet)
+            window.endSheet(sheet)
+            sheet.orderOut(nil)
+        }
+        window.delegate = nil
+        window.qaCloseWithoutHidingApp()
+        AppearanceTab.cleanup()
+        ControlsTab.cleanup()
+        GeneralTab.cleanup()
+        ExceptionsTab.cleanup()
+        shared = nil
+    }
+
+    /// The stretch of the scrolling pane the section `id` covers: from
+    /// where the sidebar scrolls it to, down to where it scrolls the next one to.
+    func qaPager(_ id: String) -> QaSurfaces.Pager {
+        sectionsDocumentView.layoutSubtreeIfNeeded()
+        let height = sectionsDocumentView.frame.height
+        guard let i = visibleSections.firstIndex(where: { $0.id == id }) else {
+            return QaSurfaces.Pager(scrollView: rightScrollView, top: 0, bottom: height)
+        }
+        let bottom = i + 1 < visibleSections.count ? qaScrollTarget(visibleSections[i + 1]) : height
+        return QaSurfaces.Pager(scrollView: rightScrollView, top: qaScrollTarget(visibleSections[i]), bottom: bottom)
+    }
+
+    private func qaScrollTarget(_ section: SettingsSection) -> CGFloat {
+        max(section.anchor.convert(section.anchor.bounds, to: sectionsDocumentView).minY - Self.sectionScrollTopPadding, 0)
+    }
+}
+#endif

@@ -7,30 +7,39 @@ import XCTest
 /// the suite. Each test seeds the "old" keys in an isolated `UserDefaults` suite (injected via
 /// `PreferencesMigrations.defaults`), runs ONE migration, and asserts the resulting keys + removals.
 ///
-/// `migrateShortcutPreferencesToSecureCoding` and `migrateLoginItem` are intentionally NOT covered:
-/// the former needs the real NSKeyedArchiver/ShortcutRecorder codec (stubbed compile-only here), the
-/// latter mutates real Login Items via deprecated LaunchServices APIs.
+/// `migrateLoginItem` is intentionally NOT covered: it mutates real Login Items via deprecated
+/// LaunchServices APIs.
 ///
 /// Groups: A version gating · B grouping→per-shortcut · C language remap · D/E/F exceptions ·
-/// G/H show-windows dropdowns · I gestures · J cursor · K menubar · L/M sizes · N shortcuts · P dropdowns.
+/// G/H show-windows dropdowns · I gestures · J cursor · K menubar · L/M sizes · N shortcuts ·
+/// O shortcut strings → archived storage · P dropdowns.
 final class PreferencesMigrationsTests: XCTestCase {
     var defaults: UserDefaults!
     var suiteName: String!
 
     override func setUp() {
         super.setUp()
-        suiteName = "test-migrations-\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suiteName)!
+        suiteName = "com.lwouis.alt-tab-macos.tests.migrations"
+        defaults = TestDefaults.make(suiteName)
         PreferencesMigrations.defaults = defaults
     }
 
     override func tearDown() {
         PreferencesMigrations.defaults = .standard
-        UserDefaults().removePersistentDomain(forName: suiteName)
+        TestDefaults.tearDown(defaults, suiteName)
         super.tearDown()
     }
 
     // MARK: - A. Version gating (shouldRun)
+
+    func testUpdateDetectionRequiresAnExistingOlderRelease() {
+        for previous in [nil, "", "#VERSION#", "11.10.0", "11.11.0"] {
+            XCTAssertFalse(PreferencesMigrations.isVersionUpgrade(from: previous, to: "11.10.0"))
+        }
+        XCTAssertTrue(PreferencesMigrations.isVersionUpgrade(from: "11.9.0", to: "11.10.0"))
+        XCTAssertTrue(PreferencesMigrations.isVersionUpgrade(from: "7.0.0", to: "11.10.0"))
+        XCTAssertFalse(PreferencesMigrations.isVersionUpgrade(from: "11.9.0", to: "#VERSION#"))
+    }
 
     func testVersionGatingRunsForOlderStoredVersion() {
         XCTAssertTrue(PreferencesMigrations.shouldRun("6.0.0", "10.13.0"))
@@ -51,11 +60,10 @@ final class PreferencesMigrationsTests: XCTestCase {
 
     // MARK: - B. Grouping moved global -> per-shortcut
 
-    func testGroupingCopiesGlobalShowAppsOrWindowsToPerShortcutKeysAndRemovesGlobal() {
+    func testGroupingCopiesGlobalShowAppsOrWindowsToPerShortcutKeysAndPreservesBase() {
         defaults.set("1", forKey: "showAppsOrWindows")
         PreferencesMigrations.migrateGroupingToPerShortcut()
-        // index 0's key IS the global key, which is removed at the end — so it ends up nil.
-        XCTAssertNil(defaults.string(forKey: "showAppsOrWindows"))
+        XCTAssertEqual(defaults.string(forKey: "showAppsOrWindows"), "1")
         XCTAssertEqual(defaults.string(forKey: "showAppsOrWindows2"), "1")
         XCTAssertEqual(defaults.string(forKey: "showAppsOrWindows10"), "1")
     }
@@ -70,7 +78,7 @@ final class PreferencesMigrationsTests: XCTestCase {
     func testGroupingConvertsShowTabsAsWindowsBoolGlobalToEnumIndex() {
         defaults.set("false", forKey: "showTabsAsWindows")
         PreferencesMigrations.migrateGroupingToPerShortcut()
-        XCTAssertNil(defaults.string(forKey: "showTabsAsWindows"))
+        XCTAssertEqual(defaults.string(forKey: "showTabsAsWindows"), "0")
         XCTAssertEqual(defaults.string(forKey: "showTabsAsWindows2"), "0")
         XCTAssertEqual(defaults.string(forKey: "showTabsAsWindows10"), "0")
     }
@@ -269,17 +277,54 @@ final class PreferencesMigrationsTests: XCTestCase {
         XCTAssertEqual(defaults.string(forKey: "shortcutCount"), "3")
     }
 
+    // MARK: - O. Shortcuts: key-equivalent strings -> archived storage
+
+    func testShortcutKeyEquivalentsBecomeArchivedStorage() {
+        defaults.set("⌘", forKey: "holdShortcut")
+        defaults.set("⇥", forKey: "nextWindowShortcut")
+        defaults.set("Q", forKey: "quitAppShortcut")
+        PreferencesMigrations.migrateShortcutsFromKeyEquivalents()
+        XCTAssertEqual(storage("holdShortcut"), Preferences.shortcutStorage(Shortcut(keyEquivalent: "⌘"), "⌘"))
+        XCTAssertEqual(storage("nextWindowShortcut"), Preferences.shortcutStorage(Shortcut(keyEquivalent: "⇥"), "⇥"))
+        XCTAssertEqual(storage("quitAppShortcut"), Preferences.shortcutStorage(Shortcut(keyEquivalent: "Q"), "Q"))
+    }
+
+    func testShortcutEmptyKeyEquivalentStaysNoShortcut() {
+        defaults.set("", forKey: "nextWindowShortcut2")
+        PreferencesMigrations.migrateShortcutsFromKeyEquivalents()
+        XCTAssertEqual(storage("nextWindowShortcut2"), Preferences.shortcutStorage(nil, ""))
+    }
+
+    func testShortcutAlreadyArchivedStorageIsLeftUntouched() {
+        let archived: [String: Any] = ["string": "⌃", "secureData": Data([1, 2, 3])]
+        defaults.set(archived, forKey: "holdShortcut")
+        PreferencesMigrations.migrateShortcutsFromKeyEquivalents()
+        XCTAssertEqual(storage("holdShortcut"), archived as NSDictionary)
+    }
+
+    func testUpgradeFromBefore9KeepsThirdShortcutAndConvertsIt() {
+        defaults.set("⌘", forKey: "holdShortcut3")
+        defaults.set("`", forKey: "nextWindowShortcut3")
+        PreferencesMigrations.updateToNewPreferences("8.0.0")
+        XCTAssertEqual(defaults.string(forKey: "shortcutCount"), "3")
+        XCTAssertEqual(storage("holdShortcut3"), Preferences.shortcutStorage(Shortcut(keyEquivalent: "⌘"), "⌘"))
+    }
+
     // MARK: - P. Dropdowns: English text -> indexes
 
     func testDropdownTextValuesBecomeIndexes() {
         defaults.set("Active app", forKey: "appsToShow")
-        defaults.set("❖ Windows 10", forKey: "theme")
+        defaults.set("Screen showing AltTab", forKey: "screensToShow")
         PreferencesMigrations.migrateDropdownsFromTextToIndexes()
         XCTAssertEqual(defaults.string(forKey: "appsToShow"), "1")
-        XCTAssertEqual(defaults.string(forKey: "theme"), "1")
+        XCTAssertEqual(defaults.string(forKey: "screensToShow"), "1")
     }
 
     // MARK: - Helpers
+
+    private func storage(_ key: String) -> NSDictionary? {
+        defaults.dictionary(forKey: key) as NSDictionary?
+    }
 
     private func decodeExceptions() throws -> [ExceptionEntry] {
         let raw = try XCTUnwrap(defaults.string(forKey: "exceptions"), "expected an 'exceptions' JSON string")
@@ -294,42 +339,11 @@ final class PreferencesMigrationsTests: XCTestCase {
 // whole prefs/AppKit graph). The declarations below stand in for the symbols those files supply.
 //
 // FAITHFUL stubs (behavior matches production, so the migrations that use them are tested for real):
-//   - ExceptionEntry + ExceptionHide/IgnorePreference: same fields + same String rawValues, so the
-//     JSON produced by `jsonEncode` is byte-identical to production.
 //   - ShowHowPreference.indexAsString: same case order / index values.
 //   - Preferences.jsonEncode: the real JSONEncoder round-trip.
-// COMPILE-ONLY stubs (the migration that uses them is intentionally NOT covered — noted in the spec):
-//   - the shortcut-codec helpers (decode/unarchive/store/fromKeyEquivalent) + allShortcutPreferenceKeys,
-//     used only by `migrateShortcutPreferencesToSecureCoding`.
-
-// Faithful: exceptions model (matches src/preferences/Preferences.swift + MacroPreferences.swift)
-
-enum ExceptionHidePreference: String, Codable, CaseIterable {
-    case none = "0"
-    case always = "1"
-    case whenNoOpenWindow = "2"
-    case windowTitleContains = "3"
-}
-
-enum ExceptionIgnorePreference: String, Codable, CaseIterable {
-    case none = "0"
-    case always = "1"
-    case whenFullscreen = "2"
-}
-
-struct ExceptionEntry: Codable, Equatable {
-    var bundleIdentifier: String
-    var hide: ExceptionHidePreference
-    var ignore: ExceptionIgnorePreference
-    var windowTitleContains: [String]?
-
-    init(bundleIdentifier: String, hide: ExceptionHidePreference, ignore: ExceptionIgnorePreference, windowTitleContains: [String]? = nil) {
-        self.bundleIdentifier = bundleIdentifier
-        self.hide = hide
-        self.ignore = ignore
-        self.windowTitleContains = windowTitleContains
-    }
-}
+//   - Preferences.staticShortcutKeys and shortcutFromKeyEquivalent: same keys and parse as production.
+// RECORDING stub: Preferences.shortcutStorage can't archive here (ShortcutRecorder's encoder needs its
+// resource bundle, which the test target doesn't ship), so it records the parsed shortcut's fields instead.
 
 // Faithful: ShowHowPreference index mapping (show=0, hide=1, showAtTheEnd=2)
 
@@ -370,11 +384,7 @@ enum AppearanceSizePreference: CaseIterable {
     case auto
 }
 
-enum AxError: Error {
-    case runtimeError
-}
-
-// Preferences codec surface used by the migrations
+// Preferences encoding surface used by the migrations
 
 extension Preferences {
     /// Faithful: same JSONEncoder default behavior as production, so exceptions migrations are tested for real.
@@ -382,13 +392,16 @@ extension Preferences {
         let data = try! JSONEncoder().encode(value)
         return String(data: data, encoding: .utf8)!
     }
+    static let staticShortcutKeys = [
+        "focusWindowShortcut", "previousWindowShortcut", "cancelShortcut", "closeWindowShortcut",
+        "minDeminWindowShortcut", "toggleFullscreenWindowShortcut", "quitAppShortcut", "hideShowAppShortcut", "searchShortcut",
+    ]
 
-    // Compile-only: only `migrateShortcutPreferencesToSecureCoding` uses these, which is not covered
-    // by the test suite (it needs the real NSKeyedArchiver/ShortcutRecorder codec). Empty key list
-    // makes that migration a no-op here.
-    static var allShortcutPreferenceKeys: [String] { [] }
-    static func decodeShortcutStorage(_ value: Any) -> (Bool, Shortcut?) { (false, nil) }
-    static func shortcutStorage(_ shortcut: Shortcut?, _ stringRepresentation: String?) -> [String: Any] { [:] }
-    static func unarchiveShortcut(_ data: Data) -> (Bool, Shortcut?) { (false, nil) }
-    static func shortcutFromKeyEquivalent(_ keyEquivalent: String) -> Shortcut? { nil }
+    static func shortcutStorage(_ shortcut: Shortcut?, _ stringRepresentation: String?) -> NSDictionary {
+        ["string": stringRepresentation ?? "", "keyCode": shortcut?.keyCode.rawValue ?? 0, "modifierFlags": shortcut?.modifierFlags.rawValue ?? 0]
+    }
+
+    static func shortcutFromKeyEquivalent(_ keyEquivalent: String) -> Shortcut? {
+        keyEquivalent.isEmpty ? nil : Shortcut(keyEquivalent: keyEquivalent)
+    }
 }

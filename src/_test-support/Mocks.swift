@@ -11,11 +11,19 @@ enum Symbols: String {
 }
 
 extension NSImage {
-    static func fromSymbol(_ symbol: Symbols, pointSize: CGFloat, rotated180: Bool = false) -> NSImage {
+    static func fromSymbol(_ symbol: Symbols, pointSize: CGFloat, rotated180: Bool = false, margin: CGFloat = 0) -> NSImage {
         let image = NSImage()
         image.isTemplate = true
         return image
     }
+}
+
+// Stub so SwitcherSession.swift's Preview-frame cache compiles in the test target. The real enum
+// lives in LightImageView.swift (not in the test target); the session only stores and returns
+// values, so mirroring the cases without the helper methods is enough.
+enum CALayerContents {
+    case cgImage(CGImage?)
+    case pixelBuffer(CVPixelBuffer?)
 }
 
 // Test-target reimplementation of `SettingsSearchIndex`'s inline-registration API. The production
@@ -70,7 +78,7 @@ class Appearance {
 // Minimal stubs so `TableGroupView.swift` / `SidebarList.swift` compile in the test target without
 // dragging in `AppearanceTab` (which `IllustratedImageThemeView` lives in) or the full
 // `SettingsWindow`. Tests never instantiate these — they only need the symbols to resolve.
-enum SettingsWindow {
+class SettingsWindow: NSWindow {
     static let contentWidth = CGFloat(700)
 }
 
@@ -87,13 +95,14 @@ func noAnimation<T: CALayer>(_ make: () -> T) -> T {
     return make()
 }
 
-// 10.13-safe stand-ins (the test target's deployment floor matches the app's 10.13). The real
-// extensions in HelperExtensions.swift `#available`-gate the 10.14+ system colors; the tests
-// never inspect these values, so plain 10.13-era colors suffice.
+func caTransaction(_ body: () -> Void) {
+    body()
+}
+
+// Stand-ins for the `NSColor` extensions in HelperExtensions.swift, which the test target doesn't
+// compile. The tests never inspect these values, only that they resolve.
 extension NSColor {
-    class var systemAccentColor: NSColor { .alternateSelectedControlColor }
-    class var tableBorderColor: NSColor { .gridColor }
-    class var tableBackgroundColor: NSColor { .windowBackgroundColor }
+    class var systemAccentColor: NSColor { .controlAccentColor }
     class var tableSeparatorColor: NSColor { .gridColor }
     class var tableHoverColor: NSColor { .selectedControlColor }
 }
@@ -104,6 +113,14 @@ extension NSView {
             constraint.constant = constant
         } else {
             anchor.constraint(equalToConstant: constant).isActive = true
+        }
+    }
+
+    func observeWindowKeyChanges(replacing previous: [NSObjectProtocol], _ onChange: @escaping () -> Void) -> [NSObjectProtocol] {
+        previous.forEach { NotificationCenter.default.removeObserver($0) }
+        guard let window else { return [] }
+        return [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification].map { name in
+            NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { _ in onChange() }
         }
     }
 }
@@ -149,6 +166,8 @@ class TilesView {
     static func handleSearchEditingKeyDown(_ event: NSEvent) -> SearchKeyResult {
         return App.app.tilesPanel.tilesView.handleSearchEditingKeyDown(event)
     }
+
+    static func giveTheFieldTheCaretNow() {}
 }
 
 class ControlsTab {
@@ -187,6 +206,10 @@ class ControlsTab {
 
     static func executeAction(_ action: String) {
         shortcutsActionsTriggered.append(action)
+        if let session = SwitcherSession.current, session.selectedTarget != nil {
+            if action == "previousWindowShortcut" { session.selectedTarget = "previous" }
+            if action == "nextWindowShortcut" { session.selectedTarget = "next" }
+        }
         if action.starts(with: "holdShortcut") {
             SwitcherSession.current = nil
         }
@@ -204,7 +227,14 @@ class ControlsTab {
 }
 
 enum ShortcutActions {
-    static func execute(_ id: String) {
+    static var windowCommandTargets = [String]()
+
+    static func executeWindowCommand(_ action: WindowCommandAction, target: String, isARepeat: Bool) {
+        windowCommandTargets.append(target)
+        ControlsTab.executeAction(action.rawValue)
+    }
+
+    static func execute(_ id: String, pressedAt: DispatchTime? = nil) {
         ControlsTab.executeAction(id)
     }
 }
@@ -251,4 +281,26 @@ enum ShortcutStylePreference: CaseIterable {
 
 class ModifierFlags {
     static var current: NSEvent.ModifierFlags = []
+}
+
+/// Scratch `UserDefaults` suite for tests.
+///
+/// `removePersistentDomain` clears a suite's keys but never unlinks its plist,
+/// so a suite named after a fresh UUID leaves one empty 42-byte file in
+/// ~/Library/Preferences per test, per run. That is how a dev machine ended up
+/// with 62k of them. Reuse one fixed suite name per test class and delete the
+/// file on the way out. Safe because the Test scheme sets parallelizable = NO.
+enum TestDefaults {
+    static func make(_ suiteName: String) -> UserDefaults {
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defaults.removePersistentDomain(forName: suiteName)
+        return defaults
+    }
+
+    static func tearDown(_ defaults: UserDefaults, _ suiteName: String) {
+        defaults.removePersistentDomain(forName: suiteName)
+        UserDefaults.standard.removeSuite(named: suiteName)
+        let plist = NSHomeDirectory() + "/Library/Preferences/\(suiteName).plist"
+        try? FileManager.default.removeItem(atPath: plist)
+    }
 }

@@ -17,8 +17,14 @@ extension NSScreen {
     static var preferred = NSScreen.screens.first!
     private static var uuidCache = [ObjectIdentifier: ScreenUuid]()
 
+    /// During a display reconfiguration (unplug, sleep, resolution change) `NSScreen.screens` can be
+    /// empty for a moment, and the notification that tells us to recompute arrives in that window.
+    /// There is no valid NSScreen to fall back to then (`NSScreen()` crashes on access), so we keep
+    /// the last known screen until the display list comes back.
     static func updatePreferred() {
-        preferred = detectPreferred() ?? NSScreen.screens.first!
+        if let screen = detectPreferred() ?? NSScreen.screens.first {
+            preferred = screen
+        }
     }
 
     private static func detectPreferred() -> NSScreen? {
@@ -26,7 +32,17 @@ extension NSScreen {
             case .includingMouse: return withMouse()
             case .active: return NSScreen.active()
             case .includingMenubar: return NSScreen.screens.first
+            case .specific: return connected(Preferences.preferredScreen)
+            case .latestActivity: return connected(LatestActivityScreen.uuid)
         }
+    }
+
+    private static func connected(_ uuid: String?) -> NSScreen? {
+        let screens = NSScreen.screens
+        let connected = screens.compactMap { $0.cachedUuid() as String? }
+        let fallback = (active() ?? screens.first)?.cachedUuid() as String?
+        guard let preferredUuid = DisplaySelectionResolver.preferredUuid(uuid, connected, fallback) else { return nil }
+        return screens.first { ($0.cachedUuid() as String?) == preferredUuid }
     }
 
     /// NSScreen.main docs are incorrect. It stopped returning the screen with the key window in macOS 10.9
@@ -36,22 +52,24 @@ extension NSScreen {
     ///   * if NSScreen.screensHaveSeparateSpaces == false, and key window is on another screen than screens[0], it still returns screens[0]
     /// we find the screen with the key window ourselves manually
     static func active() -> NSScreen? {
-        guard let frontmostPid = Applications.frontmostPid,
-              // we avoid Applications.findOrCreate() here, because it active() is called very early during launch
-              // we are not ready to create applications yet
-              let frontmostApp = (Applications.list.first { $0.pid == frontmostPid }) else { return nil }
-        guard let focusedWindow = frontmostApp.focusedWindow else { return NSScreen.withActiveMenubar() }
+        guard case .window(let identity) = AttentionEngine.currentUserContext,
+              let focusedWindow = Windows.byWindowId[identity.wid] else { return NSScreen.withActiveMenubar() }
         // Read the focused window's cached screen rather than refreshing it here: this runs on the show
         // path (NSScreen.updatePreferred), and updateSpacesAndScreen() does a synchronous CGS call (#5721).
         // The screen is kept fresh off-main on focus events and by Applications.syncSpacesState; the only
         // cost is a possibly-wrong active screen on the very first summon of a never-yet-resolved window.
-        guard let screenId = focusedWindow.screenId else { return nil }
-        return Screens.all[screenId]
+        guard let screenId = focusedWindow.screenId else { return NSScreen.withActiveMenubar() }
+        return Screens.all[screenId] ?? NSScreen.withActiveMenubar()
     }
 
-    /// there is only 1 active menubar. Other screens will show their menubar dimmed
+    /// there is only 1 active menubar. Other screens will show their menubar dimmed.
+    /// The identifier is hoisted out of the predicate: it does not vary per screen, and inside `first { }` it
+    /// was a synchronous WindowServer round trip PER SCREEN, on the main thread, on the show path.
     static func withActiveMenubar() -> NSScreen? {
-        return NSScreen.screens.first { CGSCopyActiveMenuBarDisplayIdentifier(CGS_CONNECTION) == $0.cachedUuid() }
+        let screens = NSScreen.screens
+        guard screens.count > 1 else { return screens.first }
+        let activeMenubarUuid = CGSCopyActiveMenuBarDisplayIdentifier(CGS_CONNECTION)
+        return screens.first { activeMenubarUuid == $0.cachedUuid() }
     }
 
     static func withMouse() -> NSScreen? {
@@ -90,11 +108,6 @@ extension NSScreen {
         return uuid
     }
 
-    // periphery:ignore
-    func refreshRate() -> Double? {
-        return number().flatMap { CGDisplayCopyDisplayMode($0)?.refreshRate }
-    }
-
     func physicalSize() -> CGSize? {
         if let number = number() {
             let size = CGDisplayScreenSize(number)
@@ -109,12 +122,43 @@ extension NSScreen {
     }
 
     func repositionPanel(_ window: NSWindow) {
-        let screenFrame = visibleFrame
-        let panelFrame = window.frame
-        let x = screenFrame.minX + max(screenFrame.width - panelFrame.width, 0) * 0.5
-        let y = screenFrame.minY + max(screenFrame.height - panelFrame.height, 0) * 0.5
-        window.setFrameOrigin(NSPoint(x: x, y: y))
+        window.centerInVisibleFrame(visibleFrame)
     }
 }
 
 typealias ScreenUuid = CFString
+
+/// The display of the user's latest click or window-focus change, for `ShowOnScreenPreference.latestActivity`.
+/// Clicks come from a global monitor, which only sees clicks in other apps: a click in AltTab's own UI is not a
+/// change of display. Focus changes come from `AttentionEngine`, so keyboard-only switching counts too.
+enum LatestActivityScreen {
+    private(set) static var uuid: String?
+    private static var clickMonitor: Any?
+
+    static func applyPreference() {
+        let enabled = Preferences.showOnScreen == .latestActivity
+        guard enabled != (clickMonitor != nil) else { return }
+        if enabled {
+            clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { _ in
+                guard let clicked = NSScreen.withMouse()?.cachedUuid() else { return }
+                uuid = clicked as String
+            }
+        } else {
+            NSEvent.removeMonitor(clickMonitor!)
+            clickMonitor = nil
+            uuid = nil
+        }
+    }
+
+    static func windowGotFocus(_ wid: CGWindowID) {
+        guard clickMonitor != nil, DisplaySelectionResolver.focusIsActivity(secondsSinceClick: secondsSinceClick()),
+              let screenId = Windows.byWindowId[wid]?.screenId else { return }
+        uuid = screenId as String
+    }
+
+    private static func secondsSinceClick() -> TimeInterval {
+        [CGEventType.leftMouseDown, .rightMouseDown, .otherMouseDown]
+            .map { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) }
+            .min() ?? .infinity
+    }
+}

@@ -4,6 +4,7 @@ class PreferencesMigrations {
     /// Injectable so tests can run migrations against an isolated `UserDefaults` suite.
     /// Production keeps `.standard`; behavior is unchanged.
     static var defaults = UserDefaults.standard
+    private(set) static var didUpdate = false
 
     static func removeCorruptedPreferences() {
         // from v5.1.0+, there are crash reports of users somehow having their hold shortcuts set to ""
@@ -18,12 +19,18 @@ class PreferencesMigrations {
         restoreProSnapshotsAndRemoveLicenseSuite()
         let preferencesKey = "preferencesVersion"
         let existingVersion = Self.defaults.string(forKey: preferencesKey)
+        didUpdate = isVersionUpgrade(from: existingVersion, to: App.version)
         if let versionInPlist = existingVersion {
             if versionInPlist != "#VERSION#" && versionInPlist.compare(App.version, options: .numeric) != .orderedDescending {
                 updateToNewPreferences(versionInPlist)
             }
         }
         Self.defaults.set(App.version, forKey: preferencesKey)
+    }
+
+    static func isVersionUpgrade(from previous: String?, to current: String) -> Bool {
+        guard let previous, !previous.isEmpty, previous != "#VERSION#", current != "#VERSION#" else { return false }
+        return previous.compare(current, options: .numeric) == .orderedAscending
     }
 
     static func updateToNewPreferences(_ versionInPlist: String) {
@@ -56,6 +63,8 @@ class PreferencesMigrations {
             ("6.18.1", migrateShowWindowsCheckboxToDropdown),
             // "Max size on screen" was split into max width and max height
             ("6.18.1", migrateMaxSizeOnScreenToWidthAndHeight),
+            // shortcuts were stored as key equivalents ("⌘", "⇥"); last, because migrations above read them as strings
+            ("10.4.0", migrateShortcutsFromKeyEquivalents),
         ] {
             if shouldRun(versionInPlist, version) {
                 migration()
@@ -92,12 +101,8 @@ class PreferencesMigrations {
         versionInPlist.compare(versionThreshold, options: .numeric) != .orderedDescending
     }
 
-    // showAppsOrWindows + showTabsAsWindows moved from global to per-shortcut. Copy the previous
-    // global value into every indexed key so the user's chosen grouping behaviour survives the
-    // upgrade. `showTabsAsWindows` also changed type from `Bool` to `GroupTabsPreference` so we
-    // map "true" → "1" (separateWindows) and "false" → "0" (singleWindow) — for both the old
-    // global key being copied and any pre-existing per-shortcut keys that landed as Bool strings
-    // before this migration was wired up.
+    // Shortcut 1 reads the base keys. Keep them while filling unset indexed keys, and convert
+    // Bool strings to GroupTabsPreference indexes: "true" → "1", "false" → "0".
     static func migrateGroupingToPerShortcut() {
         if let old = Self.defaults.string(forKey: "showAppsOrWindows") {
             for i in 0...Preferences.maxShortcutCount {
@@ -106,10 +111,9 @@ class PreferencesMigrations {
                     Self.defaults.set(old, forKey: key)
                 }
             }
-            Self.defaults.removeObject(forKey: "showAppsOrWindows")
         }
         let oldGlobal = Self.defaults.string(forKey: "showTabsAsWindows")
-        let convertedGlobal = oldGlobal.map { ($0 == "true") ? "1" : "0" }
+        let convertedGlobal = oldGlobal.map { $0 == "true" ? "1" : ($0 == "false" ? "0" : $0) }
         for i in 0...Preferences.maxShortcutCount {
             let key = Preferences.indexToName("showTabsAsWindows", i)
             if let existing = Self.defaults.string(forKey: key) {
@@ -120,8 +124,15 @@ class PreferencesMigrations {
                 Self.defaults.set(convertedGlobal, forKey: key)
             }
         }
-        if oldGlobal != nil {
-            Self.defaults.removeObject(forKey: "showTabsAsWindows")
+    }
+
+    /// `CachedUserDefaults.shortcut` deletes a value it can't decode, so an unconverted string resets that
+    /// shortcut to its default on first read. An empty string meant "no shortcut", and stays so.
+    static func migrateShortcutsFromKeyEquivalents() {
+        let perShortcutKeys = (0..<Preferences.maxShortcutCount).flatMap { [Preferences.indexToName("holdShortcut", $0), Preferences.indexToName("nextWindowShortcut", $0)] }
+        for key in Preferences.staticShortcutKeys + perShortcutKeys {
+            guard let keyEquivalent = Self.defaults.object(forKey: key) as? String else { continue }
+            Self.defaults.set(Preferences.shortcutStorage(Preferences.shortcutFromKeyEquivalent(keyEquivalent), keyEquivalent), forKey: key)
         }
     }
 
@@ -211,8 +222,8 @@ class PreferencesMigrations {
         }
     }
 
-    /// we added the new menubarIconShown toggle. It replaces menubarIcon having value "3" which would hide the icon
-    /// there are now 2 preferences : menubarIconShown is a boolean, and menubarIcon has values 0, 1, 2
+    /// Before 7.8.0, index 3 hid the icon. The version gate keeps this migration
+    /// from interpreting the current legacy icon at index 3 as hidden.
     static func migrateMenubarIconWithNewShownToggle() {
         if let old = Self.defaults.string(forKey: "menubarIcon") {
             if old == "3" {
@@ -328,7 +339,7 @@ class PreferencesMigrations {
                     }
                 }
             }
-            throw AxError.runtimeError // remove compiler warning
+            throw MigrationControlFlow.done // remove compiler warning
         } catch {
             // the LSSharedFile API is deprecated, and has a runtime crash on M1 Monterey
             // we catch any exception to void the app crashing
@@ -382,7 +393,6 @@ class PreferencesMigrations {
     }
 
     static func migrateDropdownsFromTextToIndexes() {
-        migratePreferenceValue("theme", [" macOS": "0", "❖ Windows 10": "1"])
         // "Main screen" was renamed to "Active screen"
         migratePreferenceValue("showOnScreen", ["Main screen": "0", "Active screen": "0", "Screen including mouse": "1"])
         migratePreferenceValue("appsToShow", ["All apps": "0", "Active app": "1"])
@@ -404,44 +414,6 @@ class PreferencesMigrations {
             Self.defaults.set(new, forKey: preference)
         }
     }
-
-    static func migrateShortcutPreferencesToSecureCoding() {
-        Preferences.allShortcutPreferenceKeys.forEach {
-            let key = $0
-            guard let oldValue = Self.defaults.object(forKey: key) else { return }
-            if let oldStorage = oldValue as? [String: Any] {
-                let (isValid, shortcut) = Preferences.decodeShortcutStorage(oldStorage)
-                guard isValid else {
-                    Self.defaults.removeObject(forKey: key)
-                    return
-                }
-                Self.defaults.set(Preferences.shortcutStorage(shortcut, oldStorage["string"] as? String), forKey: key)
-                return
-            }
-            if let oldDataValue = oldValue as? Data {
-                let (isValid, shortcut) = Preferences.unarchiveShortcut(oldDataValue)
-                guard isValid else {
-                    Self.defaults.removeObject(forKey: key)
-                    return
-                }
-                Self.defaults.set(Preferences.shortcutStorage(shortcut, nil), forKey: key)
-                return
-            }
-            guard let oldStringValue = oldValue as? String else {
-                Self.defaults.removeObject(forKey: key)
-                return
-            }
-            if oldStringValue.isEmpty {
-                Self.defaults.set(Preferences.shortcutStorage(nil, ""), forKey: key)
-                return
-            }
-            guard let migratedShortcut = Preferences.shortcutFromKeyEquivalent(oldStringValue) else {
-                Self.defaults.removeObject(forKey: key)
-                return
-            }
-            Self.defaults.set(Preferences.shortcutStorage(migratedShortcut, oldStringValue), forKey: key)
-        }
-    }
 }
 
 /// workaround to silence compiler warning
@@ -450,3 +422,10 @@ private protocol AvoidDeprecationWarnings {
 }
 
 extension PreferencesMigrations: AvoidDeprecationWarnings {}
+
+/// Not a failure: the login-item cleanup above ends with a throw purely to satisfy the compiler, and the
+/// surrounding `catch` exists to swallow the deprecated LSSharedFile API's M1 Monterey crash. Its own type,
+/// so it cannot be mistaken for an Accessibility error (it used to borrow `AxError`).
+enum MigrationControlFlow: Error {
+    case done
+}
