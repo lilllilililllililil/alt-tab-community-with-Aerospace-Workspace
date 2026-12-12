@@ -49,22 +49,31 @@ class CustomizeStyleSheet: SheetWindow {
             IllustratedImageThemeView.resetImage(self.illustratedImageView, event, view)
         }
         let advancedView = TableGroupSetView(originalViews: [advancedTable], padding: 0)
-        let betaView = TableGroupSetView(originalViews: [Self.makeBetaTable()], padding: 0)
-        return TableGroupSetView(originalViews: [illustratedImageView, showHideView, advancedView, betaView], padding: 0)
+        return TableGroupSetView(originalViews: [illustratedImageView, showHideView, advancedView], padding: 0)
     }
 
-    private static func makeBetaTable() -> TableGroupView {
-        let table = TableGroupView(title: "Beta", width: CustomizeStyleSheet.width)
+    private func showTitlesIllustratedImage() {
+        illustratedImageView.highlight(true, Preferences.showTitles.image.name)
+    }
+}
+
+/// Settings still being tried out. A sheet of their own: the Customize sheet is already as tall as a small screen.
+class BetaAppearanceSheet: SheetWindow {
+    static let searchableStrings = ["Beta", "Custom accent color", "Accent color in light mode", "Accent color in dark mode",
+                                    "Precise size", "Thumbnail height", "Icon size", "Text size"]
+
+    override func makeContentView() -> NSView {
+        let table = TableGroupView(title: "Beta", width: SheetWindow.width)
         table.addRow(TableGroupView.Row(leftTitle: "Custom accent color",
             rightViews: [LabelAndControl.makeSwitch("customAccentColor")]))
-        table.addRow(TableGroupView.Row(leftTitle: "Accent color in light mode", rightViews: [makeColorWell("accentColorLight")]))
-        table.addRow(TableGroupView.Row(leftTitle: "Accent color in dark mode", rightViews: [makeColorWell("accentColorDark")]))
+        table.addRow(TableGroupView.Row(leftTitle: "Accent color in light mode", rightViews: [Self.makeColorWell("accentColorLight")]))
+        table.addRow(TableGroupView.Row(leftTitle: "Accent color in dark mode", rightViews: [Self.makeColorWell("accentColorDark")]))
         table.addRow(TableGroupView.Row(leftTitle: "Precise size", subTitle: "Thumbnails style. Replaces the Small, Medium and Large sizes.",
             rightViews: [LabelAndControl.makeSwitch("preciseSize")]))
         table.addRow(TableGroupView.Row(leftTitle: "Thumbnail height",
-            rightViews: makeSlider("preciseThumbnailHeight", 10, 40, "% of screen")))
-        table.addRow(TableGroupView.Row(leftTitle: "Icon size", rightViews: makeSlider("preciseIconSize", 12, 40, "pt")))
-        table.addRow(TableGroupView.Row(leftTitle: "Text size", rightViews: makeSlider("preciseFontSize", 11, 22, "pt")))
+            rightViews: Self.makeSlider("preciseThumbnailHeight", 10, 40, "% of screen")))
+        table.addRow(TableGroupView.Row(leftTitle: "Icon size", rightViews: Self.makeSlider("preciseIconSize", 12, 40, "pt")))
+        table.addRow(TableGroupView.Row(leftTitle: "Text size", rightViews: Self.makeSlider("preciseFontSize", 11, 22, "pt")))
         return table
     }
 
@@ -80,13 +89,11 @@ class CustomizeStyleSheet: SheetWindow {
 
     private static func makeSlider(_ key: String, _ min: Double, _ max: Double, _ unit: String) -> [NSView] {
         let views = LabelAndControl.makeLabelWithSlider("", key, min, max, Int(max - min) + 1, true, unit, width: 140)
+        // each change rebuilds the switcher's layout: once on release, not on every step of a drag
+        (views[1] as! NSSlider).isContinuous = false
         let value = views[2] as! NSTextField
         value.alignment = .right
         value.fit(90, value.fittingSize.height)
         return [views[1], value]
-    }
-
-    private func showTitlesIllustratedImage() {
-        illustratedImageView.highlight(true, Preferences.showTitles.image.name)
     }
 }

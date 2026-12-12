@@ -118,6 +118,12 @@ enum WindowDetailsLog {
     private static var notes = [String]()
     private static let queue = DispatchQueue(label: "window-details-log", qos: .utility)
 
+    static func deleteIfOff() {
+        guard !Preferences.windowDetailsLog else { return }
+        notes.removeAll()
+        queue.async { try? FileManager.default.removeItem(at: url) }
+    }
+
     static func note(_ line: String) {
         guard Preferences.windowDetailsLog else { return }
         notes = Array((notes + ["\(Date()) \(line)"]).suffix(50))

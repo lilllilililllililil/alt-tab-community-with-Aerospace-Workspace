@@ -56,8 +56,8 @@ class GeneralTab {
             subTitle: "A window that blocks its app is shown on top of the window it covers, as one card.",
             rightViews: [LabelAndControl.makeSwitch("groupModalWindows")])
         let windowDetailsLog = TableGroupView.Row(leftTitle: "Window details log (beta)",
-            subTitle: "Writes what AltTab knows about each window to ~/Library/Logs/AltTab/window-details.txt.",
-            rightViews: [LabelAndControl.makeSwitch("windowDetailsLog")])
+            subTitle: "On each ⌘Tab, writes what AltTab knows about each window to ~/Library/Logs/AltTab/window-details.txt. Turning it off deletes that file.",
+            rightViews: [LabelAndControl.makeSwitch("windowDetailsLog", extraAction: { _ in WindowDetailsLog.deleteIfOff() })])
         let captureWindowsInBackground = TableGroupView.Row(leftTitle: NSLocalizedString("Capture windows in the background", comment: ""),
             subTitle: NSLocalizedString("When disabled, avoids the macOS purple screen-recording indicator, and avoids flickers when playing DRM video. Thumbnails will be less up-to-date.", comment: ""),
             rightViews: [LabelAndControl.makeSwitch("captureWindowsInBackground")])
