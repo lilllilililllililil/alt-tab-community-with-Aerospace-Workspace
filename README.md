@@ -1,35 +1,25 @@
-# AltTab AeroSpace Workspace Cards
+# AltTab with AeroSpace workspaces
 
-A private AltTab fork with a custom AeroSpace module.
+A personal fork of [AltTab](https://github.com/lwouis/alt-tab-macos), by way of [alt-tab-community](https://github.com/TroopJostle/alt-tab-community).
+It shows each [AeroSpace](https://github.com/nikitabobko/AeroSpace) workspace as one card.
 
-The module groups all windows from each managed AeroSpace workspace into a single card in the AltTab interface. Selecting the card activates the corresponding workspace.
+- Workspace 1 behaves like plain macOS: each window is its own card.
+- Workspaces 2–5 get one card each, showing their windows side by side. Choosing the card switches to the workspace.
+- Turn it on in Settings → General → "Group AeroSpace workspaces 2–5". The card style, the gap between windows and the card icon are set there too.
 
-![Workspace card preview](workspace-card.svg)
-
-## Behavior
-
-- Workspaces 2–5 appear as one card per non-empty workspace.
-- Windows in the default blank workspace remain regular AltTab cards.
-- Native macOS fullscreen windows remain separate window cards.
-- Workspace cards support focus and group window actions.
-
-## Module
-
-`src/reborn-modules/AeroSpaceWorkspaceCards/AeroSpaceWorkspaceCards.swift`
+The module lives in `src/reborn-modules/AeroSpaceWorkspaceCards/`.
 
 ## Build
 
+Needs Xcode, and AeroSpace at `/opt/homebrew/bin/aerospace`.
+
 ```sh
-chmod +x BUILD_AND_INSTALL.command
-./BUILD_AND_INSTALL.command
+xcodebuild -project alt-tab-macos.xcodeproj -scheme Release -configuration Release \
+  -derivedDataPath DerivedData CODE_SIGN_IDENTITY="-" CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=""
 ```
 
-Requires macOS, Xcode, and AeroSpace installed at `/opt/homebrew/bin/aerospace`.
-
-## Status
-
-Private experimental integration. Build and runtime testing are required after changes.
+The app is built to `DerivedData/Build/Products/Release/AltTab.app`.
 
 ## License
 
-GNU General Public License v3.0. See [LICENCE.md](LICENCE.md).
+GPL-3.0, see [LICENCE.md](LICENCE.md).
