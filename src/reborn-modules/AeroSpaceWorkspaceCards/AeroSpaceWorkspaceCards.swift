@@ -53,6 +53,7 @@ final class AeroSpaceWorkspaceCards {
     private var runningAppsObservation: NSKeyValueObservation?
     private var membership = [CGWindowID: String]()
     private var layoutCache = [String: [CGWindowID: CGRect]]()
+    private var lastOnScreenPosition = [CGWindowID: CGPoint]()
     private var cardsByRepresentative = [CGWindowID: Card]()
     private var stickyRepresentativeByWorkspace = [String: CGWindowID]()
     // Tracks workspace usage order; MRU head is shown first in the switcher.
@@ -257,6 +258,7 @@ final class AeroSpaceWorkspaceCards {
             stopSubscription()
             forgetTopology()
             layoutCache.removeAll(keepingCapacity: false)
+            lastOnScreenPosition.removeAll(keepingCapacity: false)
             return
         }
         subscriptionCircuit.reset()
@@ -753,8 +755,50 @@ final class AeroSpaceWorkspaceCards {
 
     /// The main screen in window coordinates (origin at the top-left of the primary screen)
     static func screenArea() -> CGRect? {
-        guard let screen = NSScreen.main?.frame, let primary = NSScreen.screens.first?.frame else { return nil }
-        return CGRect(x: screen.minX, y: primary.maxY - screen.maxY, width: screen.width, height: screen.height)
+        NSScreen.main.map { windowCoordinates($0.frame) }
+    }
+
+    /// `screenArea` without the menu bar and the Dock: no window can be placed outside it
+    static func usableScreenArea() -> CGRect? {
+        NSScreen.main.map { windowCoordinates($0.visibleFrame) }
+    }
+
+    private static func windowCoordinates(_ rect: CGRect) -> CGRect {
+        let top = NSScreen.screens.first?.frame.maxY ?? rect.maxY
+        return CGRect(x: rect.minX, y: top - rect.maxY, width: rect.width, height: rect.height)
+    }
+
+    /// Where a window's preview goes. AeroSpace parks the windows of hidden workspaces past a screen corner:
+    /// those are previewed where they were last seen on screen, else in the middle of the usable area.
+    /// `area` is in window coordinates.
+    func previewArea(of id: CGWindowID, _ area: CGRect) -> CGRect {
+        let shown = NSScreen.screens.reduce(CGFloat(0)) { total, screen in
+            let overlap = Self.windowCoordinates(screen.frame).intersection(area)
+            return overlap.isNull ? total : total + overlap.width * overlap.height
+        }
+        guard shown < area.width * area.height / 4, let usable = Self.usableScreenArea() else { return area }
+        if let last = lastOnScreenPosition[id], let now = Windows.list.first(where: { $0.cgWindowId == id })?.position {
+            return area.offsetBy(dx: last.x - now.x, dy: last.y - now.y)
+        }
+        return CGRect(x: usable.midX - area.width / 2, y: max(usable.minY, usable.midY - area.height / 2),
+                      width: area.width, height: area.height)
+    }
+
+    /// The part of the screen a card's preview covers, and where each window sits in it, as fractions from
+    /// its top-left: just around the windows when their layout is known, else the usable area as a grid.
+    func previewLayout(of card: Card) -> (area: CGRect, frames: [CGWindowID: CGRect])? {
+        guard let usable = Self.usableScreenArea() else { return nil }
+        let frames = layout(of: card)
+        let known = card.windows.compactMap { $0.cgWindowId.flatMap { card.frames[$0] } }
+        guard known.count == card.windows.count, let screen = Self.screenArea(),
+              let bounds = known.dropFirst().reduce(known.first, { $0?.union($1) }),
+              bounds.width > 0, bounds.height > 0 else { return (usable, frames) }
+        let area = CGRect(x: screen.minX + bounds.minX * screen.width, y: screen.minY + bounds.minY * screen.height,
+                          width: bounds.width * screen.width, height: bounds.height * screen.height)
+        return (area, frames.mapValues { frame in
+            CGRect(x: (frame.minX - bounds.minX) / bounds.width, y: (frame.minY - bounds.minY) / bounds.height,
+                   width: frame.width / bounds.width, height: frame.height / bounds.height)
+        })
     }
 
     /// Where each window of a card sits, as fractions of the screen. A grid stands in until the workspace
@@ -766,7 +810,8 @@ final class AeroSpaceWorkspaceCards {
 
     /// Frames are trusted only while AeroSpace says that workspace is focused.
     private func captureActiveLayout() {
-        guard Self.managedWorkspaces.contains(focusedWorkspace), let screen = Self.screenArea() else { return }
+        guard let screen = Self.screenArea() else { return }
+        lastOnScreenPosition = lastOnScreenPosition.filter { membership[$0.key] != nil }
         var frames = [CGWindowID: CGRect]()
         for window in Windows.list where !window.isFullscreen {
             guard let wid = window.cgWindowId, membership[wid] == focusedWorkspace,
@@ -779,8 +824,9 @@ final class AeroSpaceWorkspaceCards {
             // a position still parked off-screen is not part of the layout
             guard CGRect(x: 0, y: 0, width: 1, height: 1).contains(CGPoint(x: frame.midX, y: frame.midY)) else { continue }
             frames[wid] = frame
+            lastOnScreenPosition[wid] = position
         }
-        if !frames.isEmpty { layoutCache[focusedWorkspace] = frames }
+        if Self.managedWorkspaces.contains(focusedWorkspace), !frames.isEmpty { layoutCache[focusedWorkspace] = frames }
     }
 
     /// Pure projection over cached state. It performs no process, capture, AX, or disk operation.

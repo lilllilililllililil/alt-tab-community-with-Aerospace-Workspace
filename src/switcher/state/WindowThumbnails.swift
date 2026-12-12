@@ -17,8 +17,7 @@ enum WindowThumbnails {
 
     /// An AeroSpace card previews its whole workspace, as it looks when on screen
     private static func previewWorkspace(_ card: AeroSpaceWorkspaceCards.Card, _ id: CGWindowID, _ session: SwitcherSession) {
-        guard let area = AeroSpaceWorkspaceCards.screenArea() else { return PreviewPanel.hide() }
-        let layout = AeroSpaceWorkspaceCards.shared.layout(of: card)
+        guard let (area, layout) = AeroSpaceWorkspaceCards.shared.previewLayout(of: card) else { return PreviewPanel.hide() }
         let members = card.windows.reversed().compactMap { window -> PreviewPanel.Member? in
             guard let wid = window.cgWindowId, let frame = layout[wid] else { return nil }
             let contents = session.previewFrame(wid)?.contents ?? window.thumbnail

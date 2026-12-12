@@ -61,7 +61,7 @@ class PreviewPanel: NSPanel, SwitcherAuxiliarySurface {
 
     /// `area` is top-left global: what the preview's capture covers, which a sheet can make larger than the window
     static func show(_ id: CGWindowID, _ preview: CALayerContents, _ area: CGRect) {
-        repositionAndResize(area)
+        repositionAndResize(area, id)
         if clearGroup() || id != currentId {
             previewView.updateContents(preview, area.size)
         }
@@ -130,8 +130,8 @@ class PreviewPanel: NSPanel, SwitcherAuxiliarySurface {
         if let id, let layer = memberLayers[id] {
             layer.contentsGravity = .resize
             layer.updateContents(preview, layer.frame.size)
-        } else if memberLayers.isEmpty && id == currentId {
-            repositionAndResize(area)
+        } else if memberLayers.isEmpty, let id, id == currentId {
+            repositionAndResize(area, id)
             previewView.updateContents(preview, area.size)
         }
     }
@@ -159,24 +159,14 @@ class PreviewPanel: NSPanel, SwitcherAuxiliarySurface {
         }
     }
 
-    private static func repositionAndResize(_ area: CGRect) {
-        var frame = area
+    /// `id`: the single window shown, whose place AeroSpace may have moved off screen
+    private static func repositionAndResize(_ area: CGRect, _ id: CGWindowID? = nil) {
+        var frame = id.map { AeroSpaceWorkspaceCards.shared.enabled ? AeroSpaceWorkspaceCards.shared.previewArea(of: $0, area) : area } ?? area
         // Flip Y coordinate from Quartz (0,0 at bottom-left) to Cocoa coordinates (0,0 at top-left)
         // Always use the primary screen as reference since all coordinates are relative to it
         frame.origin.y = NSScreen.screens.first!.frame.maxY - frame.maxY
-        if AeroSpaceWorkspaceCards.shared.enabled { frame = centeredIfOffScreen(frame) }
         Self.shared.setFrame(frame, display: false)
         SearchDiscoveryHint.shared.refreshAfterVisibleWork()
-    }
-
-    /// AeroSpace parks the windows of other workspaces past a screen corner; preview those in the middle
-    private static func centeredIfOffScreen(_ frame: CGRect) -> CGRect {
-        let shown = NSScreen.screens.reduce(CGFloat(0)) { total, screen in
-            let overlap = screen.frame.intersection(frame)
-            return overlap.isNull ? total : total + overlap.width * overlap.height
-        }
-        guard shown < frame.width * frame.height / 4, let screen = NSScreen.main?.frame else { return frame }
-        return CGRect(x: screen.midX - frame.width / 2, y: screen.midY - frame.height / 2, width: frame.width, height: frame.height)
     }
 }
 
