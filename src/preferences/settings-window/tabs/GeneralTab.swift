@@ -22,8 +22,10 @@ class GeneralTab {
         let language = TableGroupView.Row(leftTitle: NSLocalizedString("Language", comment: ""),
             rightViews: [LabelAndControl.makeDropdown("language", LanguagePreference.allCases, extraAction: setLanguageCallback)])
         updatesPolicyDropdown = LabelAndControl.makeDropdown("updatePolicy", UpdatePolicyPreference.allCases)
+        updatesPolicyDropdown!.isEnabled = false
         let checkForUpdates = NSButton(title: NSLocalizedString("Check for updates now…", comment: ""), target: nil, action: nil)
-        checkForUpdates.onAction = { control in checkForUpdatesNow(control) }
+        checkForUpdates.isEnabled = false
+        checkForUpdates.toolTip = "Updates are turned off in this fork"
         crashPolicyDropdown = LabelAndControl.makeDropdown("crashPolicy", CrashPolicyPreference.allCases)
         let crashPolicy = TableGroupView.Row(leftTitle: NSLocalizedString("Crash reports policy", comment: ""),
             rightViews: [crashPolicyDropdown!])
@@ -111,13 +113,6 @@ class GeneralTab {
             Preferences.resetAll()
             App.restart()
         }
-    }
-
-    @objc static func checkForUpdatesNow(_ sender: Any?) {
-        // The updater is lazy-started 30s after launch; if the user presses this button before
-        // then, defensively start it first (idempotent — second call is a no-op).
-        App.updaterController?.startUpdater()
-        App.updaterController?.checkForUpdates(sender)
     }
 
     private static func exportSettings() {
