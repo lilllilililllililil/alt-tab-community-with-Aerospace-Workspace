@@ -133,6 +133,7 @@ extension AXUIElement {
             case kAXMinimizedAttribute: result.isMinimized = castSafely(value)
             case kAXFullscreenAttribute: result.isFullscreen = castSafely(value)
             case kAXMainAttribute: result.isMain = castSafely(value)
+            case kAXModalAttribute: result.isModal = castSafely(value)
             case kAXIsApplicationRunningAttribute: result.appIsRunning = castSafely(value)
             case kAXURLAttribute: result.url = castSafely(value)
             case kAXFocusedWindowAttribute: result.focusedWindow = castSafely(value)
@@ -394,6 +395,7 @@ struct AXAttributes {
     var isMinimized: Bool?
     var isFullscreen: Bool?
     var isMain: Bool?
+    var isModal: Bool?
     var children: [AXUIElement]?
     var focusedWindow: AXUIElement?
     var mainWindow: AXUIElement?

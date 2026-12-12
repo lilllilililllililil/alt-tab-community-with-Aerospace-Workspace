@@ -52,6 +52,12 @@ class GeneralTab {
         let aeroSpaceCardIcon = TableGroupView.Row(leftTitle: "AeroSpace card icon",
             subTitle: "Two panes for up to two windows, three tiles from three.",
             rightViews: [LabelAndControl.makeSwitch("aeroSpaceCardIcon")])
+        let groupModalWindows = TableGroupView.Row(leftTitle: "Group dialogs with their window (beta)",
+            subTitle: "A window that blocks its app is shown on top of the window it covers, as one card.",
+            rightViews: [LabelAndControl.makeSwitch("groupModalWindows")])
+        let windowDetailsLog = TableGroupView.Row(leftTitle: "Window details log (beta)",
+            subTitle: "Writes what AltTab knows about each window to ~/Library/Logs/AltTab/window-details.txt.",
+            rightViews: [LabelAndControl.makeSwitch("windowDetailsLog")])
         let captureWindowsInBackground = TableGroupView.Row(leftTitle: NSLocalizedString("Capture windows in the background", comment: ""),
             subTitle: NSLocalizedString("When disabled, avoids the macOS purple screen-recording indicator, and avoids flickers when playing DRM video. Thumbnails will be less up-to-date.", comment: ""),
             rightViews: [LabelAndControl.makeSwitch("captureWindowsInBackground")])
@@ -63,6 +69,9 @@ class GeneralTab {
         table.addRow(aeroSpaceCardStyle)
         table.addRow(aeroSpaceCardGap)
         table.addRow(aeroSpaceCardIcon)
+        table.addNewTable()
+        table.addRow(groupModalWindows)
+        table.addRow(windowDetailsLog)
         table.addNewTable()
         table.addRow(language)
         table.addNewTable()

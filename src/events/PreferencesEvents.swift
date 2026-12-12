@@ -13,6 +13,10 @@ class PreferencesEvents {
         "appearanceTheme",
         "showOnScreen",
         "preferredScreen",
+        "preciseSize",
+        "preciseThumbnailHeight",
+        "preciseIconSize",
+        "preciseFontSize",
     ]
 
     /// True if `key` is an indexed override of one of the 5 overridable appearance prefs

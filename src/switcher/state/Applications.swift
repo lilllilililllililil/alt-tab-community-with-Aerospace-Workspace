@@ -382,9 +382,9 @@ class Applications {
             guard wid != 0 else { return }
             // The WS minimized tag is distinct from the ordered-out bit, which is also cleared for closing,
             // app-hidden and other-Space windows.
-            let keys = [kAXTitleAttribute, kAXSubroleAttribute, kAXRoleAttribute, kAXMainAttribute]
+            let keys = [kAXTitleAttribute, kAXSubroleAttribute, kAXRoleAttribute, kAXMainAttribute, kAXModalAttribute]
             let a = try element.attributes(keys, pid: app.pid)
-            let semantic = SemanticSurface(title: a.title, subrole: a.subrole, role: a.role, isMain: a.isMain)
+            let semantic = SemanticSurface(title: a.title, subrole: a.subrole, role: a.role, isMain: a.isMain, isModal: a.isModal)
             let raw = currentRaw(discoveredRaw)
             let tabObservation: TabGroupObservation = element.tabGroupObservation(pid: app.pid)
             let isFullscreen = WsWindowState.isFullscreen(raw)
@@ -1032,7 +1032,7 @@ class Applications {
             // Skip the tab-group read when the caller says not to reconcile tabs (an order-out): an
             // ordered-out window reports its AXTabGroup inconsistently mid-transition, and order-out never
             // changes tab membership anyway. Saves the kAXChildren IPC too.
-            let keys = [kAXTitleAttribute, kAXSubroleAttribute, kAXRoleAttribute, kAXMainAttribute]
+            let keys = [kAXTitleAttribute, kAXSubroleAttribute, kAXRoleAttribute, kAXMainAttribute, kAXModalAttribute]
             let a: AXAttributes
             do {
                 a = try axWindow.attributes(keys, pid: app.pid)
@@ -1066,7 +1066,7 @@ class Applications {
                 // raw-fact ingestion stays here (bestEffortTitle needs the CG-title fallback IPC); the
                 // tab reconcile + re-render decision is the reducer's `.titleAndTabsRead` branch
                 let newTitle = window.bestEffortTitle(title)
-                let semantic = SemanticSurface(title: newTitle, subrole: a.subrole, role: a.role, isMain: a.isMain)
+                let semantic = SemanticSurface(title: newTitle, subrole: a.subrole, role: a.role, isMain: a.isMain, isModal: a.isModal)
                 guard Windows.reevaluateAdmission(window, semantic) else { return }
                 let changed = window.title != newTitle
                 if changed { window.title = newTitle; window.lastSearchQuery = nil }

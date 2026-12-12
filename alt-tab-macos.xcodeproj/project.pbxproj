@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A15A00000000000000000003 /* ModalWindowCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = A15A00000000000000000004 /* ModalWindowCards.swift */; };
 		A15A00000000000000000001 /* AeroSpaceWorkspaceCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = A15A00000000000000000002 /* AeroSpaceWorkspaceCards.swift */; };
 		A11420261114000000000005 /* StatusItemLifecycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11420261114000000000001 /* StatusItemLifecycleTests.swift */; };
 		A11420261114000000000004 /* StatusItemLifecycle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11420261114000000000000 /* StatusItemLifecycle.swift */; };
@@ -462,6 +463,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		A15A00000000000000000004 /* ModalWindowCards.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = ModalWindowCards.swift; path = "src/reborn-modules/ModalWindowCards/ModalWindowCards.swift"; sourceTree = SOURCE_ROOT; };
 		A15A00000000000000000002 /* AeroSpaceWorkspaceCards.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = AeroSpaceWorkspaceCards.swift; path = "src/reborn-modules/AeroSpaceWorkspaceCards/AeroSpaceWorkspaceCards.swift"; sourceTree = SOURCE_ROOT; };
 		A11420261114000000000002 /* StatusItemLifecycleSpecs.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = StatusItemLifecycleSpecs.md; sourceTree = "<group>"; };
 		A11420261114000000000001 /* StatusItemLifecycleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusItemLifecycleTests.swift; sourceTree = "<group>"; };
@@ -1086,6 +1088,7 @@
 			children = (
 				D04BACD976030676FD0761D5 /* Windows.swift */,
 				A15A00000000000000000002 /* AeroSpaceWorkspaceCards.swift */,
+				A15A00000000000000000004 /* ModalWindowCards.swift */,
 				D04BA00000000000C0DE0030 /* WindowThumbnails.swift */,
 				D04BA015A45DE7AFDC9794FE /* Window.swift */,
 				D04BA282BB16C1554595A968 /* Applications.swift */,
@@ -2212,6 +2215,7 @@
 				5F21C9E22C6E94410091F72F /* AdditionalControlsSheet.swift in Sources */,
 				D04BA8480A8FF466CA89DA5B /* main.swift in Sources */,
 				A15A00000000000000000001 /* AeroSpaceWorkspaceCards.swift in Sources */,
+				A15A00000000000000000003 /* ModalWindowCards.swift in Sources */,
 				D04BAFB973C3D28718FAEB87 /* Windows.swift in Sources */,
 				5E1EC110000000000000C002 /* SelectionResolver.swift in Sources */,
 				5E5EA12C0000000000000002 /* SearchModeResolver.swift in Sources */,

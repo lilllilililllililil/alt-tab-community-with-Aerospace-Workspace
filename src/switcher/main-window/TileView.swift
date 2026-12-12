@@ -16,6 +16,7 @@ class TileView: FlippedView {
     var aeroSpacePreviewLayers = [LightImageLayer]()
     var aeroSpaceIconLayers = [LightImageLayer]()
     var aeroSpaceDecorationLayers = [CALayer]()
+    var modalCardLayers = [CALayer]()
     private var fullTitle = ""
     private var fullTitleWidth = CGFloat(0)
     private struct PlainTitle: Equatable {
@@ -104,6 +105,7 @@ class TileView: FlippedView {
         updatePositions()
         applySearchHighlight()
         AeroSpaceWorkspaceCards.shared.configurePresentation(in: self, for: element)
+        ModalWindowCards.shared.configurePresentation(in: self, for: element)
     }
 
     func showAppIconsLabel() {
@@ -589,6 +591,7 @@ class TileView: FlippedView {
 
     static func thumbnailSource(_ window: Window) -> TileGridLayout.Source {
         if let size = AeroSpaceWorkspaceCards.shared.previewSize(for: window) { return .init(size: size, isIcon: false) }
+        if let size = ModalWindowCards.shared.previewSize(for: window) { return .init(size: size, isIcon: false) }
         if window.thumbnail != nil { return .init(size: window.thumbnailArea?.size, isIcon: false) }
         let reserve = ThumbnailPlaceholderLayout.reservesWindowGeometry(window.size, screenRecordingGranted: ScreenRecordingPermission.status == .granted)
         return .init(size: reserve ? window.size : window.icon?.size(), isIcon: !reserve)

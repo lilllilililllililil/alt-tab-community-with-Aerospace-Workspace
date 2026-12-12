@@ -51,6 +51,15 @@ class Preferences {
             "aeroSpaceCardStyle": AeroSpaceCardStylePreference.gaps.indexAsString,
             "aeroSpaceCardGap": "5",
             "aeroSpaceCardIcon": "true",
+            "groupModalWindows": "true",
+            "windowDetailsLog": "false",
+            "customAccentColor": "false",
+            "accentColorLight": "#007AFF",
+            "accentColorDark": "#0A84FF",
+            "preciseSize": "false",
+            "preciseThumbnailHeight": "27",
+            "preciseIconSize": "28",
+            "preciseFontSize": "16",
             "screenRecordingPermissionSkipped": "false",
             "trackpadHapticFeedbackEnabled": "true",
             "settingsWindowShownOnFirstLaunch": "false",
@@ -142,6 +151,15 @@ class Preferences {
     static var aeroSpaceCardStyle: AeroSpaceCardStylePreference { CachedUserDefaults.macroPref("aeroSpaceCardStyle", AeroSpaceCardStylePreference.allCases) }
     static var aeroSpaceCardGap: Int { CachedUserDefaults.int("aeroSpaceCardGap") }
     static var aeroSpaceCardIcon: Bool { CachedUserDefaults.bool("aeroSpaceCardIcon") }
+    static var groupModalWindows: Bool { CachedUserDefaults.bool("groupModalWindows") }
+    static var windowDetailsLog: Bool { CachedUserDefaults.bool("windowDetailsLog") }
+    static var customAccentColor: Bool { CachedUserDefaults.bool("customAccentColor") }
+    static var accentColorLight: String { CachedUserDefaults.string("accentColorLight") }
+    static var accentColorDark: String { CachedUserDefaults.string("accentColorDark") }
+    static var preciseSize: Bool { CachedUserDefaults.bool("preciseSize") }
+    static var preciseThumbnailHeight: Int { CachedUserDefaults.int("preciseThumbnailHeight") }
+    static var preciseIconSize: Int { CachedUserDefaults.int("preciseIconSize") }
+    static var preciseFontSize: Int { CachedUserDefaults.int("preciseFontSize") }
     static var crashPolicy: CrashPolicyPreference { CachedUserDefaults.macroPref("crashPolicy", CrashPolicyPreference.allCases) }
     static var appsToShow: [AppsToShowPreference] { (0...maxShortcutCount).map { CachedUserDefaults.macroPref(indexToName("appsToShow", $0), AppsToShowPreference.allCases) } }
     static var spacesToShow: [SpacesToShowPreference] { (0...maxShortcutCount).map { CachedUserDefaults.macroPref(indexToName("spacesToShow", $0), SpacesToShowPreference.allCases) } }

@@ -109,6 +109,7 @@ class Windows {
             window.shouldShowTheUser = shouldShowTheUser(window, filters)
         }
         refreshWhichWindowsToShowTheUser()
+        ModalWindowCards.shared.applyProjection()
         AeroSpaceWorkspaceCards.shared.applyProjection()
         sort()
         return true

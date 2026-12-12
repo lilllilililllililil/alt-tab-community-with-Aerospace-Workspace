@@ -296,6 +296,7 @@ class App: AppCenterApplication {
         MainThreadStall.step()
         let missionControl = MissionControl.state()
         let window = missionControl == .inactive || missionControl == .showDesktop ? selectedWindow : nil
+        if let window { ModalWindowCards.shared.noteFocusRequest(window) }
         if let window, focusThroughAeroSpace(window) { return }
         guard beginHideUi(window != nil, focusing: window) else { return } // already hidden
         if let window, Preferences.cursorFollowFocus == .always || (

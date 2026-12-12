@@ -49,6 +49,9 @@ struct SemanticSurface: Equatable {
     let subrole: String?
     let role: String?
     let isMain: Bool?
+    /// `AXModal`: the window blocks the rest of its app. Not used for admission, only to group it with
+    /// the window it covers (`ModalWindowCards`).
+    var isModal: Bool? = nil
 
     var hasTitle: Bool { !(title ?? "").isEmpty }
     var isWindowRole: Bool { role == kAXWindowRole }

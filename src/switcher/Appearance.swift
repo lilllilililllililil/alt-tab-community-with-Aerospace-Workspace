@@ -30,10 +30,16 @@ class Appearance {
 
     // theme: constants
     static var enablePanelShadow = true
-    static var highlightFocusedBackgroundColor: NSColor { get { NSColor.systemAccentColor.withAlphaComponent(0.2) } }
-    static var highlightHoveredBackgroundColor: NSColor { get { NSColor.systemAccentColor.withAlphaComponent(0.1) } }
-    static var highlightFocusedBorderColor: NSColor { get { NSColor.systemAccentColor } }
-    static var highlightHoveredBorderColor: NSColor { get { NSColor.systemAccentColor.withAlphaComponent(0.7) } }
+    static var highlightFocusedBackgroundColor: NSColor { get { accentColor.withAlphaComponent(0.2) } }
+    static var highlightHoveredBackgroundColor: NSColor { get { accentColor.withAlphaComponent(0.1) } }
+    static var highlightFocusedBorderColor: NSColor { get { accentColor } }
+    static var highlightHoveredBorderColor: NSColor { get { accentColor.withAlphaComponent(0.7) } }
+    /// The system accent color, or the user's own, one for light and one for dark
+    static var accentColor: NSColor {
+        guard Preferences.customAccentColor else { return NSColor.systemAccentColor }
+        let hex = currentTheme == .dark ? Preferences.accentColorDark : Preferences.accentColorLight
+        return NSColor(hexString: hex) ?? NSColor.systemAccentColor
+    }
     static var searchMatchHighlightColor: NSColor { get { NSColor.systemYellow.withAlphaComponent(0.5) } }
     static var searchMatchForegroundColor: NSColor { get { NSColor(calibratedWhite: 0.12, alpha: 1) } }
 
@@ -114,6 +120,12 @@ class Appearance {
                 rowsCount = isHorizontalScreen ? 3 : 6
                 iconSize = 28
                 fontHeight = 16
+        }
+        if Preferences.preciseSize {
+            // a tile's height is the share of `maxHeightOnScreen` one row gets
+            rowsCount = maxHeightOnScreen * 100 / CGFloat(max(5, Preferences.preciseThumbnailHeight))
+            iconSize = CGFloat(Preferences.preciseIconSize)
+            fontHeight = CGFloat(Preferences.preciseFontSize)
         }
         let tilesPanelRatio = (NSScreen.preferred.frame.width * maxWidthOnScreen) / (NSScreen.preferred.frame.height * maxHeightOnScreen)
         (windowMinWidthInRow, windowMaxWidthInRow) = AppearanceTestable.goodValuesForThumbnailsWidthMinMax(tilesPanelRatio, rowsCount)
@@ -197,6 +209,21 @@ class Appearance {
         fontColor = .white.withAlphaComponent(0.85)
         imagesShadowColor = .gray.withAlphaComponent(0.8)
         material = LegacyMaterial.dark
+    }
+}
+
+extension NSColor {
+    convenience init?(hexString: String) {
+        let digits = hexString.trimmingCharacters(in: CharacterSet(charactersIn: "#"))
+        guard digits.count == 6, let value = UInt32(digits, radix: 16) else { return nil }
+        self.init(srgbRed: CGFloat(value >> 16 & 0xFF) / 255, green: CGFloat(value >> 8 & 0xFF) / 255,
+                  blue: CGFloat(value & 0xFF) / 255, alpha: 1)
+    }
+
+    var hexString: String {
+        guard let rgb = usingColorSpace(.sRGB) else { return "#000000" }
+        return String(format: "#%02X%02X%02X", Int((rgb.redComponent * 255).rounded()),
+                      Int((rgb.greenComponent * 255).rounded()), Int((rgb.blueComponent * 255).rounded()))
     }
 }
 
