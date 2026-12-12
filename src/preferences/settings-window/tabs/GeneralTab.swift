@@ -38,8 +38,18 @@ class GeneralTab {
         cell.arrowPosition = .arrowAtBottom
         cell.imagePosition = .imageOnly
         let aeroSpaceWorkspaceCards = TableGroupView.Row(leftTitle: "Group AeroSpace workspaces 2–5",
-            subTitle: "Keep workspace ⠀ as normal windows. Workspaces 2–5 become one proxy card each.",
+            subTitle: "Workspaces 2–5 become one card each. Other windows stay as they are.",
             rightViews: [LabelAndControl.makeSwitch("aeroSpaceWorkspaceCards")])
+        let aeroSpaceCardStyle = TableGroupView.Row(leftTitle: "AeroSpace card style",
+            rightViews: [LabelAndControl.makeDropdown("aeroSpaceCardStyle", AeroSpaceCardStylePreference.allCases)])
+        let gapSlider = LabelAndControl.makeLabelWithSlider("", "aeroSpaceCardGap", 0, 12, 13, true, "pt", width: 140)
+        let gapValue = gapSlider[2] as! NSTextField
+        gapValue.alignment = .right
+        gapValue.fit(40, gapValue.fittingSize.height)
+        let aeroSpaceCardGap = TableGroupView.Row(leftTitle: "Gap between windows in a card", rightViews: [gapSlider[1], gapValue])
+        let aeroSpaceCardIcon = TableGroupView.Row(leftTitle: "AeroSpace card icon",
+            subTitle: "Two panes for up to two windows, three tiles from three.",
+            rightViews: [LabelAndControl.makeSwitch("aeroSpaceCardIcon")])
         let captureWindowsInBackground = TableGroupView.Row(leftTitle: NSLocalizedString("Capture windows in the background", comment: ""),
             subTitle: NSLocalizedString("When disabled, avoids the macOS purple screen-recording indicator, and avoids flickers when playing DRM video. Thumbnails will be less up-to-date.", comment: ""),
             rightViews: [LabelAndControl.makeSwitch("captureWindowsInBackground")])
@@ -48,6 +58,9 @@ class GeneralTab {
         table.addRow(menubarIcon)
         table.addRow(captureWindowsInBackground)
         table.addRow(aeroSpaceWorkspaceCards)
+        table.addRow(aeroSpaceCardStyle)
+        table.addRow(aeroSpaceCardGap)
+        table.addRow(aeroSpaceCardIcon)
         table.addNewTable()
         table.addRow(language)
         table.addNewTable()

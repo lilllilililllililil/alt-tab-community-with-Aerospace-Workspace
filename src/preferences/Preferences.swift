@@ -43,10 +43,14 @@ class Preferences {
             "crashPolicy": CrashPolicyPreference.ask.indexAsString,
             "hideThumbnails": "false",
             "hideSpaceNumberLabels": "true",
+            "hideSpace1NumberLabel": "false",
             "hideStatusIcons": "false",
             "previewFocusedWindow": "false",
             "captureWindowsInBackground": "true",
             "aeroSpaceWorkspaceCards": "false",
+            "aeroSpaceCardStyle": AeroSpaceCardStylePreference.gaps.indexAsString,
+            "aeroSpaceCardGap": "5",
+            "aeroSpaceCardIcon": "true",
             "screenRecordingPermissionSkipped": "false",
             "trackpadHapticFeedbackEnabled": "true",
             "settingsWindowShownOnFirstLaunch": "false",
@@ -116,6 +120,7 @@ class Preferences {
     static var fadeOutAnimation: Bool { CachedUserDefaults.bool("fadeOutAnimation") }
     static var previewFadeInAnimation: Bool { CachedUserDefaults.bool("previewFadeInAnimation") }
     static var hideSpaceNumberLabels: Bool { CachedUserDefaults.bool("hideSpaceNumberLabels") }
+    static var hideSpace1NumberLabel: Bool { CachedUserDefaults.bool("hideSpace1NumberLabel") }
     static var hideStatusIcons: Bool { CachedUserDefaults.bool("hideStatusIcons") }
     static var startAtLogin: Bool { CachedUserDefaults.bool("startAtLogin") }
     static var exceptions: [ExceptionEntry] { CachedUserDefaults.json("exceptions", [ExceptionEntry].self) }
@@ -134,6 +139,9 @@ class Preferences {
     static var titleTruncation: TitleTruncationPreference { CachedUserDefaults.macroPref("titleTruncation", TitleTruncationPreference.allCases) }
     static var showTitles: ShowTitlesPreference { CachedUserDefaults.macroPref("showTitles", ShowTitlesPreference.allCases) }
     static var updatePolicy: UpdatePolicyPreference { CachedUserDefaults.macroPref("updatePolicy", UpdatePolicyPreference.allCases) }
+    static var aeroSpaceCardStyle: AeroSpaceCardStylePreference { CachedUserDefaults.macroPref("aeroSpaceCardStyle", AeroSpaceCardStylePreference.allCases) }
+    static var aeroSpaceCardGap: Int { CachedUserDefaults.int("aeroSpaceCardGap") }
+    static var aeroSpaceCardIcon: Bool { CachedUserDefaults.bool("aeroSpaceCardIcon") }
     static var crashPolicy: CrashPolicyPreference { CachedUserDefaults.macroPref("crashPolicy", CrashPolicyPreference.allCases) }
     static var appsToShow: [AppsToShowPreference] { (0...maxShortcutCount).map { CachedUserDefaults.macroPref(indexToName("appsToShow", $0), AppsToShowPreference.allCases) } }
     static var spacesToShow: [SpacesToShowPreference] { (0...maxShortcutCount).map { CachedUserDefaults.macroPref(indexToName("spacesToShow", $0), SpacesToShowPreference.allCases) } }

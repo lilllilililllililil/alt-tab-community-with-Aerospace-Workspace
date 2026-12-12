@@ -393,6 +393,19 @@ enum UpdatePolicyPreference: CaseIterable, MacroPreference {
     }
 }
 
+/// How the windows of an AeroSpace workspace card are drawn
+enum AeroSpaceCardStylePreference: CaseIterable, MacroPreference {
+    case gaps
+    case backdrop
+
+    var localizedString: LocalizedString {
+        switch self {
+            case .gaps: return "Separate windows"
+            case .backdrop: return "Separate windows on a backdrop"
+        }
+    }
+}
+
 enum CrashPolicyPreference: CaseIterable, MacroPreference {
     case never
     case ask

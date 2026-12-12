@@ -5,12 +5,14 @@ class StatusIconsView: FlippedView {
         var symbol: String
         var tooltip: String?
         var visible = false
+        var groupSize = 0
     }
 
     static let spaceIdx = 0
     static let hiddenIdx = 1
     static let fullscreenIdx = 2
     static let minimizedIdx = 3
+    static let groupIdx = 4
 
     private static let defaultSymbols: [(Symbols, String?)] = [
         (.circledNumber0, nil),
@@ -36,7 +38,8 @@ class StatusIconsView: FlippedView {
     }
 
     override init(frame: NSRect) {
-        icons = Self.defaultSymbols.map { Icon(symbol: $0.0.rawValue, tooltip: $0.1) }
+        // the last one is drawn (`drawWindowGroup`), not taken from the icon font
+        icons = Self.defaultSymbols.map { Icon(symbol: $0.0.rawValue, tooltip: $0.1) } + [Icon(symbol: "")]
         iconCellSize = Self.measureIconCellSize()
         super.init(frame: frame)
     }
@@ -73,7 +76,10 @@ class StatusIconsView: FlippedView {
 
     var totalWidth: CGFloat { CGFloat(visibleCount) * TilesView.layoutCache.iconWidth }
 
-    func update(isHidden: Bool, isFullscreen: Bool, isMinimized: Bool, showSpace: Bool) {
+    func update(isHidden: Bool, isFullscreen: Bool, isMinimized: Bool, showSpace: Bool, groupSize: Int = 0) {
+        icons[Self.groupIdx].visible = groupSize > 0
+        icons[Self.groupIdx].groupSize = groupSize
+        icons[Self.groupIdx].tooltip = groupSize > 0 ? "AeroSpace workspace, windows: \(groupSize)" : nil
         icons[Self.hiddenIdx].visible = isHidden
         icons[Self.fullscreenIdx].visible = isFullscreen
         icons[Self.minimizedIdx].visible = isMinimized
@@ -146,7 +152,41 @@ class StatusIconsView: FlippedView {
     override func draw(_ dirtyRect: NSRect) {
         guard visibleCount > 0 else { return }
         forEachVisibleIcon { icon, rect in
+            guard icon.groupSize == 0 else { return Self.drawWindowGroup(icon.groupSize, in: rect) }
             Self.cachedAttrString(for: icon.symbol).draw(at: rect.origin)
         }
+    }
+
+    /// Two panes for up to two windows, three tiles from three. Drawn to the measurements of the circled Space
+    /// number beside it (bundled font at 11, 12 and 14 pt): circle diameter = point size, line = 0.09 of it,
+    /// center 0.52 × point size − 1.6 below the cell's top. A square looks as large as a circle at 0.88 of it.
+    private static func drawWindowGroup(_ windowCount: Int, in cell: NSRect) {
+        let pointSize = (Appearance.fontHeight * 0.85).rounded()
+        let line = pointSize * 0.09
+        let side = pointSize * 0.88
+        let box = NSRect(x: cell.midX - side / 2, y: cell.minY + pointSize * 0.52 - 1.6 - side / 2, width: side, height: side)
+            .insetBy(dx: line / 2, dy: line / 2)
+        let path = windowCount < 3 ? twoPanes(box) : threeTiles(box, gap: line * 1.8)
+        path.lineWidth = line
+        Appearance.fontColor.setStroke()
+        path.stroke()
+    }
+
+    private static func twoPanes(_ box: NSRect) -> NSBezierPath {
+        let path = NSBezierPath(roundedRect: box, xRadius: box.width * 0.24, yRadius: box.width * 0.24)
+        path.move(to: NSPoint(x: box.midX, y: box.minY))
+        path.line(to: NSPoint(x: box.midX, y: box.maxY))
+        return path
+    }
+
+    private static func threeTiles(_ box: NSRect, gap: CGFloat) -> NSBezierPath {
+        let size = (box.width - gap) / 2
+        let path = NSBezierPath()
+        for tile in [NSRect(x: box.minX, y: box.minY, width: size, height: box.height),
+                     NSRect(x: box.maxX - size, y: box.minY, width: size, height: size),
+                     NSRect(x: box.maxX - size, y: box.maxY - size, width: size, height: size)] {
+            path.appendRoundedRect(tile, xRadius: size * 0.28, yRadius: size * 0.28)
+        }
+        return path
     }
 }

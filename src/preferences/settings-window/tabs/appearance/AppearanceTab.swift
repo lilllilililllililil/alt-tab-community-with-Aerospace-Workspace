@@ -148,6 +148,7 @@ class ShowHideIllustratedView {
     static let hideStatusIconsLabel = NSLocalizedString("Hide status icons", comment: "")
     static let hideStatusIconsSubtitle = NSLocalizedString("AltTab will show if the window is currently minimized or fullscreen with a status icon.", comment: "")
     static let hideSpaceNumberLabelsLabel = NSLocalizedString("Hide Space number labels", comment: "")
+    static let hideSpace1NumberLabelLabel = "Hide the number on Space 1 only"
     static let hideColoredCirclesLabel = NSLocalizedString("Hide colored circles on mouse hover", comment: "")
 
     private let style: AppearanceStylePreference
@@ -205,6 +206,16 @@ class ShowHideIllustratedView {
             self.onCheckboxClicked(sender: sender, rowId: hideSpaceNumberLabels.rowId)
         }))
         showHideRows.append(hideSpaceNumberLabels)
+        var hideSpace1NumberLabel = ShowHideRowInfo()
+        hideSpace1NumberLabel.rowId = "hideSpace1NumberLabel"
+        hideSpace1NumberLabel.uncheckedImage = "show_space_number_labels"
+        hideSpace1NumberLabel.checkedImage = "show_space_number_labels"
+        hideSpace1NumberLabel.supportedStyles = [.thumbnails, .titles]
+        hideSpace1NumberLabel.leftViews = [TableGroupView.makeText(ShowHideIllustratedView.hideSpace1NumberLabelLabel)]
+        hideSpace1NumberLabel.rightViews.append(LabelAndControl.makeSwitch(hideSpace1NumberLabel.rowId, extraAction: { sender in
+            self.onCheckboxClicked(sender: sender, rowId: hideSpace1NumberLabel.rowId)
+        }))
+        showHideRows.append(hideSpace1NumberLabel)
         var hideColoredCircles = ShowHideRowInfo()
         hideColoredCircles.rowId = "hideColoredCircles"
         hideColoredCircles.uncheckedImage = "show_colored_circles"

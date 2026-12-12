@@ -4,19 +4,27 @@ import Cocoa
 /// "preview the selected window" overlay shown next to the switcher panel.
 enum WindowThumbnails {
     static func previewSelectedIfNeeded() {
-        if let session = SwitcherSession.current, ScreenRecordingPermission.status == .granted
-               && Preferences.effectivePreviewSelectedWindow(session.shortcutIndex)
-               && TilesPanel.shared.isKeyWindow,
-           let window = Windows.selectedWindow(),
-           let id = window.cgWindowId,
-           // the session's full-res frame if already fetched, else the thumbnail upscaled while
-           // fetchPreviewFrames' capture is in flight (it swaps in via PreviewPanel.updateIfShowing)
-           let preview = session.previewFrame(id) ?? window.thumbnail.map({ ($0, window.capturedArea) }),
-           let area = preview.area ?? window.frame {
-            PreviewPanel.show(id, preview.contents, area)
-        } else {
-            PreviewPanel.hide()
+        guard let session = SwitcherSession.current, ScreenRecordingPermission.status == .granted,
+              Preferences.effectivePreviewSelectedWindow(session.shortcutIndex), TilesPanel.shared.isKeyWindow,
+              let window = Windows.selectedWindow(), let id = window.cgWindowId else { return PreviewPanel.hide() }
+        if let card = AeroSpaceWorkspaceCards.shared.card(for: window) { return previewWorkspace(card, id, session) }
+        // the session's full-res frame if already fetched, else the thumbnail upscaled while
+        // fetchPreviewFrames' capture is in flight (it swaps in via PreviewPanel.updateIfShowing)
+        guard let preview = session.previewFrame(id) ?? window.thumbnail.map({ ($0, window.capturedArea) }),
+              let area = preview.area ?? window.frame else { return PreviewPanel.hide() }
+        PreviewPanel.show(id, preview.contents, area)
+    }
+
+    /// An AeroSpace card previews its whole workspace, as it looks when on screen
+    private static func previewWorkspace(_ card: AeroSpaceWorkspaceCards.Card, _ id: CGWindowID, _ session: SwitcherSession) {
+        guard let area = AeroSpaceWorkspaceCards.screenArea() else { return PreviewPanel.hide() }
+        let layout = AeroSpaceWorkspaceCards.shared.layout(of: card)
+        let members = card.windows.reversed().compactMap { window -> PreviewPanel.Member? in
+            guard let wid = window.cgWindowId, let frame = layout[wid] else { return nil }
+            let contents = session.previewFrame(wid)?.contents ?? window.thumbnail
+            return PreviewPanel.Member(id: wid, contents: contents ?? .cgImage(window.icon), frame: frame, isIcon: contents == nil)
         }
+        PreviewPanel.showGroup(id, members, area)
     }
 
     /// ≤1 background capture of a given focused window per 800ms.
@@ -187,7 +195,8 @@ enum WindowThumbnails {
         guard #available(macOS 26.0, *), let session = SwitcherSession.current,
               ScreenRecordingPermission.status == .granted, !ScreenLockEvents.isScreenLocked,
               Preferences.effectivePreviewSelectedWindow(session.shortcutIndex) else { return }
-        let missingIds = Windows.selectedNeighborhoodIds().filter { !session.hasPreviewFrame($0) && !restoringWids.contains($0) }
+        let groupIds = Windows.selectedWindow().flatMap { AeroSpaceWorkspaceCards.shared.card(for: $0) }?.windows.compactMap { $0.cgWindowId }
+        let missingIds = Windows.selectedNeighborhoodIds().union(groupIds ?? []).filter { !session.hasPreviewFrame($0) && !restoringWids.contains($0) }
         guard !missingIds.isEmpty else { return }
         let windowsToFetch = Windows.list.filter { $0.cgWindowId.map { missingIds.contains($0) } ?? false }
         let selectedId = Windows.selectedWindow()?.cgWindowId

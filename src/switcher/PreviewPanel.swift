@@ -7,6 +7,16 @@ class PreviewPanel: NSPanel, SwitcherAuxiliarySurface {
     private static let previewView = LightImageView()
     private static let borderView = BorderView()
     private static var currentId: CGWindowID?
+    private static let groupLayer = LightImageLayer()
+    private static var memberLayers = [CGWindowID: LightImageLayer]()
+
+    /// One window of a group preview. `frame` is in fractions of the previewed area, from its top-left.
+    struct Member {
+        let id: CGWindowID
+        let contents: CALayerContents
+        let frame: CGRect
+        let isIcon: Bool
+    }
     static var shared: PreviewPanel!
     private(set) static var windowId: CGWindowID?
 
@@ -52,9 +62,50 @@ class PreviewPanel: NSPanel, SwitcherAuxiliarySurface {
     /// `area` is top-left global: what the preview's capture covers, which a sheet can make larger than the window
     static func show(_ id: CGWindowID, _ preview: CALayerContents, _ area: CGRect) {
         repositionAndResize(area)
-        if id != currentId {
+        if clearGroup() || id != currentId {
             previewView.updateContents(preview, area.size)
         }
+        present(id)
+    }
+
+    /// Several windows at once, over a dimmed backdrop. `id` is the window the selection stands on.
+    static func showGroup(_ id: CGWindowID, _ members: [Member], _ area: CGRect) {
+        repositionAndResize(area)
+        clearGroup()
+        previewView.releaseImage()
+        drawGroup(members, area.size)
+        present(id)
+    }
+
+    private static func drawGroup(_ members: [Member], _ size: CGSize) {
+        groupLayer.frame = CGRect(origin: .zero, size: size)
+        groupLayer.backgroundColor = NSColor.black.withAlphaComponent(0.6).cgColor
+        for member in members {
+            let layer = LightImageLayer()
+            // layers count from the bottom-left
+            let frame = CGRect(x: member.frame.minX * size.width, y: (1 - member.frame.maxY) * size.height,
+                width: member.frame.width * size.width, height: member.frame.height * size.height).insetBy(dx: 3, dy: 3)
+            layer.frame = frame
+            layer.contentsGravity = member.isIcon ? .resizeAspect : .resize
+            layer.cornerRadius = 10
+            layer.masksToBounds = true
+            layer.updateContents(member.contents, frame.size)
+            groupLayer.addSublayer(layer)
+            memberLayers[member.id] = layer
+        }
+        previewView.imageLayer.addSublayer(groupLayer)
+    }
+
+    @discardableResult
+    private static func clearGroup() -> Bool {
+        guard !memberLayers.isEmpty else { return false }
+        memberLayers.values.forEach { $0.removeFromSuperlayer() }
+        memberLayers.removeAll()
+        groupLayer.removeFromSuperlayer()
+        return true
+    }
+
+    private static func present(_ id: CGWindowID) {
         if id != currentId || !Self.shared.isVisible {
             if Preferences.previewFadeInAnimation {
                 Self.shared.alphaValue = 0
@@ -75,7 +126,11 @@ class PreviewPanel: NSPanel, SwitcherAuxiliarySurface {
     }
 
     static func updateIfShowing(_ id: CGWindowID?, _ preview: CALayerContents, _ area: CGRect) {
-        if Self.shared.isVisible && id == currentId {
+        guard Self.shared.isVisible else { return }
+        if let id, let layer = memberLayers[id] {
+            layer.contentsGravity = .resize
+            layer.updateContents(preview, layer.frame.size)
+        } else if memberLayers.isEmpty && id == currentId {
             repositionAndResize(area)
             previewView.updateContents(preview, area.size)
         }
@@ -87,6 +142,7 @@ class PreviewPanel: NSPanel, SwitcherAuxiliarySurface {
     static func hide() {
         if Self.shared.isVisible { Self.shared.orderOut(nil) }
         guard currentId != nil else { return }
+        clearGroup()
         previewView.releaseImage()
         currentId = nil
     }
@@ -96,7 +152,8 @@ class PreviewPanel: NSPanel, SwitcherAuxiliarySurface {
     /// Without this, closing the previewed window in the background leaves its full-resolution
     /// screenshot pinned in the static `previewView` for the rest of the app's lifetime.
     static func clearIfShowing(_ wid: CGWindowID) {
-        if currentId == wid {
+        if currentId == wid || memberLayers[wid] != nil {
+            clearGroup()
             previewView.releaseImage()
             currentId = nil
         }
@@ -107,8 +164,19 @@ class PreviewPanel: NSPanel, SwitcherAuxiliarySurface {
         // Flip Y coordinate from Quartz (0,0 at bottom-left) to Cocoa coordinates (0,0 at top-left)
         // Always use the primary screen as reference since all coordinates are relative to it
         frame.origin.y = NSScreen.screens.first!.frame.maxY - frame.maxY
+        if AeroSpaceWorkspaceCards.shared.enabled { frame = centeredIfOffScreen(frame) }
         Self.shared.setFrame(frame, display: false)
         SearchDiscoveryHint.shared.refreshAfterVisibleWork()
+    }
+
+    /// AeroSpace parks the windows of other workspaces past a screen corner; preview those in the middle
+    private static func centeredIfOffScreen(_ frame: CGRect) -> CGRect {
+        let shown = NSScreen.screens.reduce(CGFloat(0)) { total, screen in
+            let overlap = screen.frame.intersection(frame)
+            return overlap.isNull ? total : total + overlap.width * overlap.height
+        }
+        guard shown < frame.width * frame.height / 4, let screen = NSScreen.main?.frame else { return frame }
+        return CGRect(x: screen.midX - frame.width / 2, y: screen.midY - frame.height / 2, width: frame.width, height: frame.height)
     }
 }
 

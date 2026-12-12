@@ -259,12 +259,13 @@ class TileView: FlippedView {
             isHidden: element.isHidden && !Preferences.hideStatusIcons,
             isFullscreen: element.isFullscreen && !Preferences.hideStatusIcons,
             isMinimized: element.isMinimized && !Preferences.hideStatusIcons,
-            showSpace: !(element.isWindowlessApp || Spaces.isSingleSpace() || Preferences.hideSpaceNumberLabels || {
+            showSpace: !(element.isWindowlessApp || Spaces.isSingleSpace() || Preferences.hideSpaceNumberLabels || isUnlabeledFirstSpace(element) || {
                 let shortcutIndex = SwitcherSession.current?.shortcutIndex ?? 0
                 return Preferences.spacesToShow[shortcutIndex] == .visible && (
                     NSScreen.screens.count < 2 || Preferences.screensToShow[shortcutIndex] == .showingAltTab
                 )
-            }())
+            }()),
+            groupSize: AeroSpaceWorkspaceCards.shared.iconGroupSize(for: element)
         )
         if !thumbnail.isHidden {
             thumbnail.contentsGravity = element.thumbnail == nil && !iconPlaceholder ? .resizeAspect : .resize
@@ -296,6 +297,11 @@ class TileView: FlippedView {
         updateAppIcon(element)
         updateDockLabelIcon(element.dockLabel)
         setAccessibilityHelp(getAccessibilityHelp(element.application.localizedName, element.dockLabel))
+    }
+
+    /// Space 1 holds the ordinary windows, so it can go without a number while other Spaces keep theirs
+    private func isUnlabeledFirstSpace(_ element: Window) -> Bool {
+        Preferences.hideSpace1NumberLabel && !element.isOnAllSpaces && element.spaceIndexes.first == 1
     }
 
     private func applySearchHighlight() {

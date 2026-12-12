@@ -5,6 +5,9 @@ import Foundation
 final class AeroSpaceWorkspaceCards {
     static let shared = AeroSpaceWorkspaceCards()
     static let managedWorkspaces: Set<String> = ["2", "3", "4", "5"]
+    /// Where leaving a card for an ordinary window goes. Ordinary means any workspace outside `managedWorkspaces`.
+    static let defaultWorkspace = "1"
+    private static let aeroSpaceBundleId = "bobko.aerospace"
     static let proxyAspectRatio = CGSize(width: 16, height: 10)
 
     struct Entry: Decodable {
@@ -45,7 +48,9 @@ final class AeroSpaceWorkspaceCards {
         mutating func reset() { failureTimes = [] }
     }
 
-    private(set) var focusedWorkspace = "⠀"
+    private(set) var focusedWorkspace = AeroSpaceWorkspaceCards.defaultWorkspace
+    private var aeroSpaceRunning = false
+    private var runningAppsObservation: NSKeyValueObservation?
     private var membership = [CGWindowID: String]()
     private var layoutCache = [String: [CGWindowID: CGRect]]()
     private var cardsByRepresentative = [CGWindowID: Card]()
@@ -157,8 +162,8 @@ final class AeroSpaceWorkspaceCards {
 
     func stop() {
         monitoringEnabled = false
-        subscriptionGeneration &+= 1
-        subscriptionRestartWorkItem?.cancel()
+        runningAppsObservation = nil
+        stopSubscription()
         topologyRefreshGeneration &+= 1
         topologyRefreshWorkItem?.cancel()
         topologyRefreshWorkItem = nil
@@ -167,12 +172,6 @@ final class AeroSpaceWorkspaceCards {
         geometryRefreshWorkItem = nil
         recoveryTimer?.invalidate()
         recoveryTimer = nil
-        subscriptionPipe?.fileHandleForReading.readabilityHandler = nil
-        subscriptionProcess?.terminationHandler = nil
-        if subscriptionProcess?.isRunning == true { subscriptionProcess?.terminate() }
-        subscriptionProcess = nil
-        subscriptionPipe = nil
-        subscriptionBuffer.removeAll(keepingCapacity: false)
         pendingRefresh = false
         topologyQueriesSuspended = false
         refreshNeededAfterWake = false
@@ -217,6 +216,8 @@ final class AeroSpaceWorkspaceCards {
         Self.trace("subscription.screenLock.resume", [
             "windowServerGraceMs": Int(screenUnlockWindowServerGrace * 1000),
         ])
+        // the locked screen stopped reading the old process's output, so it has to be replaced
+        stopSubscription()
         startSubscription()
         scheduleTopologyRefresh(delay: 1.0, source: "screenUnlock")
     }
@@ -224,6 +225,8 @@ final class AeroSpaceWorkspaceCards {
     func start() {
         guard enabled, recoveryTimer == nil else { return }
         monitoringEnabled = true
+        aeroSpaceRunning = Self.isAeroSpaceRunning()
+        observeAeroSpaceLaunchAndQuit()
         installTopologyCommitObserver()
         refresh()
         startSubscription()
@@ -232,6 +235,36 @@ final class AeroSpaceWorkspaceCards {
             self?.refresh(forceProbe: true)
         }
         recoveryTimer?.tolerance = 15.0
+    }
+
+    private static func isAeroSpaceRunning() -> Bool {
+        !NSRunningApplication.runningApplications(withBundleIdentifier: aeroSpaceBundleId).isEmpty
+    }
+
+    /// AeroSpace is a menu-bar app, which `NSWorkspace`'s launch and terminate notifications skip; KVO doesn't
+    private func observeAeroSpaceLaunchAndQuit() {
+        runningAppsObservation = NSWorkspace.shared.observe(\.runningApplications) { [weak self] _, _ in
+            DispatchQueue.main.async { self?.aeroSpaceRunningMayHaveChanged() }
+        }
+    }
+
+    private func aeroSpaceRunningMayHaveChanged() {
+        let running = Self.isAeroSpaceRunning()
+        guard monitoringEnabled, running != aeroSpaceRunning else { return }
+        aeroSpaceRunning = running
+        Self.trace("aerospace.running.changed", ["running": running])
+        guard running else {
+            stopSubscription()
+            forgetTopology()
+            layoutCache.removeAll(keepingCapacity: false)
+            return
+        }
+        subscriptionCircuit.reset()
+        topologyQueriesSuspended = false
+        refreshNeededAfterWake = false
+        // its server needs a moment after the process appears
+        scheduleTopologyRefresh(delay: 1.0, source: "aeroSpaceLaunched")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in self?.startSubscription() }
     }
 
     private static let topologyCommitNotification = "com.alttab.aerospace.topology-changed" as CFString
@@ -282,8 +315,19 @@ final class AeroSpaceWorkspaceCards {
         scheduleTopologyRefresh(delay: 0.02, source: "externalCommit")
     }
 
+    private func stopSubscription() {
+        subscriptionGeneration &+= 1
+        subscriptionRestartWorkItem?.cancel()
+        subscriptionPipe?.fileHandleForReading.readabilityHandler = nil
+        subscriptionProcess?.terminationHandler = nil
+        if subscriptionProcess?.isRunning == true { subscriptionProcess?.terminate() }
+        subscriptionProcess = nil
+        subscriptionPipe = nil
+        subscriptionBuffer.removeAll(keepingCapacity: false)
+    }
+
     private func startSubscription() {
-        guard enabled, subscriptionProcess == nil,
+        guard enabled, monitoringEnabled, aeroSpaceRunning, subscriptionProcess == nil,
               FileManager.default.isExecutableFile(atPath: executable) else { return }
         subscriptionRestartWorkItem?.cancel()
         subscriptionBuffer.removeAll(keepingCapacity: true)
@@ -507,6 +551,16 @@ final class AeroSpaceWorkspaceCards {
     }
 
     private func suspendTopologyQueries(status: Int32) {
+        let wasSuspended = topologyQueriesSuspended
+        forgetTopology()
+        topologyQueriesSuspended = true
+        refreshNeededAfterWake = false
+        if !wasSuspended {
+            Self.trace("refresh.suspended", ["status": status, "cacheCleared": true])
+        }
+    }
+
+    private func forgetTopology() {
         topologyQueryGeneration &+= 1
         queryInFlight = false
         activeRefreshSource = nil
@@ -515,20 +569,15 @@ final class AeroSpaceWorkspaceCards {
         topologyRefreshWorkItem?.cancel()
         topologyRefreshWorkItem = nil
         topologyRefreshDeadline = nil
-        let wasSuspended = topologyQueriesSuspended
-        topologyQueriesSuspended = true
-        refreshNeededAfterWake = false
         membership.removeAll(keepingCapacity: false)
         cardsByRepresentative.removeAll(keepingCapacity: false)
         stickyRepresentativeByWorkspace.removeAll(keepingCapacity: false)
-        focusedWorkspace = "⠀"
+        focusedWorkspace = Self.defaultWorkspace
         lastStateFingerprint = ""
         hasCompletedInitialRefresh = false
         revision &+= 1
-        if !wasSuspended {
-            Self.trace("refresh.suspended", ["status": status, "cacheCleared": true])
-        }
     }
+
     private func resumeTopologyQueries(source: String) {
         guard topologyQueriesSuspended else { return }
         topologyQueriesSuspended = false
@@ -540,7 +589,7 @@ final class AeroSpaceWorkspaceCards {
     /// forceProbe is reserved for the low-frequency recovery timer and the post-wake probe.
     /// `internal` so SleepWakeEvents can issue a forced probe after AeroSpace boots up again.
     func refresh(forceProbe: Bool = false, source: String = "direct") {
-        guard enabled, FileManager.default.isExecutableFile(atPath: executable) else { return }
+        guard enabled, aeroSpaceRunning, FileManager.default.isExecutableFile(atPath: executable) else { return }
         guard !screenLocked else {
             Self.trace("refresh.skipped.locked", ["source": source])
             return
@@ -612,28 +661,19 @@ final class AeroSpaceWorkspaceCards {
         scheduleTopologyRefresh(delay: 0.05, source: "pendingFollowUp")
     }
 
-    private func setKarabinerSleepingState(_ sleeping: Bool) {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/Library/Application Support/org.pqrs/Karabiner-Elements/bin/karabiner_cli")
-        process.arguments = ["--set-variables", "{\"aerospace_sleeping\":\(sleeping)}"]
-        process.standardOutput = Pipe()
-        process.standardError = Pipe()
-        try? process.run()
-    }
-
     /// Fast cross-mode phase. Wait only for the authoritative workspace transition.
     /// The potentially slower empty-workspace check runs after the target window receives focus.
     private func transitionToDefaultWorkspace(completion: @escaping (Bool) -> Void) {
         let startedAt = ProcessInfo.processInfo.systemUptime
         Self.trace("transition.default.workspace.started", ["fromWorkspaceCache": focusedWorkspace])
-        run(["workspace", "⠀"]) { status, _ in
+        run(["workspace", Self.defaultWorkspace]) { status, _ in
             Self.trace("transition.default.workspace.finished", [
                 "status": status,
                 "durationMs": Self.elapsedMs(since: startedAt),
             ])
             if status == 0 {
-                self.focusedWorkspace = "⠀"
-                self.promoteWorkspaceInMru("⠀")
+                self.focusedWorkspace = Self.defaultWorkspace
+                self.promoteWorkspaceInMru(Self.defaultWorkspace)
                 self.scheduleTopologyRefresh(delay: 0.05, source: "transition.defaultWorkspace")
             }
             completion(status == 0)
@@ -668,7 +708,6 @@ final class AeroSpaceWorkspaceCards {
             }
             self.run(["enable", "off"]) { disableStatus, _ in
                 if disableStatus == 0 {
-                    self.setKarabinerSleepingState(true)
                     self.suspendTopologyQueries(status: 2)
                 }
                 Self.trace("transition.default.sleepCheck.finished", [
@@ -712,18 +751,34 @@ final class AeroSpaceWorkspaceCards {
         #endif
     }
 
+    /// The main screen in window coordinates (origin at the top-left of the primary screen)
+    static func screenArea() -> CGRect? {
+        guard let screen = NSScreen.main?.frame, let primary = NSScreen.screens.first?.frame else { return nil }
+        return CGRect(x: screen.minX, y: primary.maxY - screen.maxY, width: screen.width, height: screen.height)
+    }
+
+    /// Where each window of a card sits, as fractions of the screen. A grid stands in until the workspace
+    /// has been on screen with all its current windows.
+    func layout(of card: Card) -> [CGWindowID: CGRect] {
+        let isKnown = card.windows.allSatisfy { window in window.cgWindowId.flatMap { card.frames[$0] } != nil }
+        return isKnown ? card.frames : equalGrid(card.windows)
+    }
+
     /// Frames are trusted only while AeroSpace says that workspace is focused.
     private func captureActiveLayout() {
-        guard Self.managedWorkspaces.contains(focusedWorkspace), let screen = NSScreen.main?.frame else { return }
+        guard Self.managedWorkspaces.contains(focusedWorkspace), let screen = Self.screenArea() else { return }
         var frames = [CGWindowID: CGRect]()
         for window in Windows.list where !window.isFullscreen {
             guard let wid = window.cgWindowId, membership[wid] == focusedWorkspace,
                   let position = window.position, let size = window.size,
                   size.width > 0, size.height > 0 else { continue }
-            frames[wid] = CGRect(x: (position.x - screen.minX) / screen.width,
-                                 y: (position.y - screen.minY) / screen.height,
-                                 width: size.width / screen.width,
-                                 height: size.height / screen.height)
+            let frame = CGRect(x: (position.x - screen.minX) / screen.width,
+                               y: (position.y - screen.minY) / screen.height,
+                               width: size.width / screen.width,
+                               height: size.height / screen.height)
+            // a position still parked off-screen is not part of the layout
+            guard CGRect(x: 0, y: 0, width: 1, height: 1).contains(CGPoint(x: frame.midX, y: frame.midY)) else { continue }
+            frames[wid] = frame
         }
         if !frames.isEmpty { layoutCache[focusedWorkspace] = frames }
     }
@@ -780,6 +835,11 @@ final class AeroSpaceWorkspaceCards {
         return NSSize(width: height * Self.proxyAspectRatio.width / Self.proxyAspectRatio.height, height: height)
     }
 
+    /// How many windows the card's status icon stands for; 0 for no icon
+    func iconGroupSize(for window: Window) -> Int {
+        Preferences.aeroSpaceCardIcon ? card(for: window)?.windows.count ?? 0 : 0
+    }
+
     enum GroupAction { case close, minimize, hide, quit, fullscreen }
 
     @discardableResult
@@ -824,9 +884,9 @@ final class AeroSpaceWorkspaceCards {
 
     /// Routes activation without adding work to ordinary same-mode switching.
     /// - Workspace proxy 2-5: enable AeroSpace, then focus its representative window.
-    /// - Ordinary U+2800 window while already on U+2800: return false for native window.focus().
-    /// - Ordinary U+2800 window while on 2-5: enter U+2800, conditionally sleep AeroSpace, then focus.
-    /// - Unknown/non-U+2800 ordinary targets: return false and preserve AltTab's native behavior.
+    /// - Ordinary window (outside 2-5) while not on 2-5: return false for native window.focus().
+    /// - Ordinary window while on 2-5: enter the default workspace, conditionally sleep AeroSpace, then focus.
+    /// - Targets AeroSpace doesn't know: return false and preserve AltTab's native behavior.
     func activate(_ window: Window, ordinaryActivation: @escaping () -> Void) -> Bool {
         guard enabled, isThumbnailMode else { return false }
         let windowId = window.cgWindowId.map(Int.init) ?? -1
@@ -838,7 +898,6 @@ final class AeroSpaceWorkspaceCards {
             run(["enable", "on"]) { [weak self, weak representative = card.representative] status, _ in
                 Self.trace("activation.proxy.enable.finished", ["status": status, "durationMs": Self.elapsedMs(since: startedAt), "targetWorkspace": card.workspace])
                 guard let self, status == 0 else { return }
-                self.setKarabinerSleepingState(false)
                 self.resumeTopologyQueries(source: "workspaceProxy.enable")
                 // Focus is latency-critical; the cache refresh remains asynchronous.
                 representative?.focus()
@@ -847,18 +906,19 @@ final class AeroSpaceWorkspaceCards {
             return true
         }
 
-        guard let cgWindowId = window.cgWindowId, membership[cgWindowId] == "⠀" else {
+        guard let cgWindowId = window.cgWindowId, let workspace = membership[cgWindowId],
+              !Self.managedWorkspaces.contains(workspace) else {
             Self.trace("activation.route", ["route": "nativeUnknown", "windowId": windowId, "fromWorkspaceCache": focusedWorkspace, "targetWorkspace": targetWorkspace])
             return false
         }
 
-        // Fast path: switching between ordinary windows on U+2800 remains a native focus only.
+        // Fast path: switching between ordinary windows remains a native focus only.
         guard Self.managedWorkspaces.contains(focusedWorkspace) else {
-            Self.trace("activation.route", ["route": "nativeDefaultWorkspace", "windowId": windowId, "fromWorkspaceCache": focusedWorkspace, "targetWorkspace": "⠀"])
+            Self.trace("activation.route", ["route": "nativeDefaultWorkspace", "windowId": windowId, "fromWorkspaceCache": focusedWorkspace, "targetWorkspace": workspace])
             return false
         }
 
-        Self.trace("activation.route", ["route": "crossToDefault", "windowId": windowId, "fromWorkspaceCache": focusedWorkspace, "targetWorkspace": "⠀"])
+        Self.trace("activation.route", ["route": "crossToDefault", "windowId": windowId, "fromWorkspaceCache": focusedWorkspace, "targetWorkspace": Self.defaultWorkspace])
         transitionToDefaultWorkspace { [weak self] transitionSucceeded in
             Self.trace("activation.cross.focusDecision", ["transitionSucceeded": transitionSucceeded, "windowId": windowId])
             guard let self, transitionSucceeded else {
@@ -881,31 +941,12 @@ final class AeroSpaceWorkspaceCards {
         view.label.stringValue = "Workspace \(card.workspace)"
         view.setAccessibilityLabel("Workspace \(card.workspace)")
 
-        let canvas = view.thumbnail.frame
-        let background = CALayer()
-        background.frame = canvas
-        background.backgroundColor = NSColor.black.withAlphaComponent(0.18).cgColor
-        background.cornerRadius = 4
-        background.masksToBounds = true
-        view.layer?.addSublayer(background)
-        view.aeroSpaceDecorationLayers.append(background)
-
-        let rawFrames = card.frames.isEmpty ? equalGrid(card.windows) : card.frames
-        let frames = normalizedToCanvas(rawFrames, windows: card.windows)
-        for member in card.windows.reversed() {
-            guard let wid = member.cgWindowId, let normalized = frames[wid] else { continue }
-            let layer = LightImageLayer()
-            let content = member.thumbnail ?? .cgImage(member.icon)
-            let layerSize = NSSize(width: max(1, canvas.width * normalized.width), height: max(1, canvas.height * normalized.height))
-            layer.updateContents(content, layerSize)
-            layer.frame.origin = CGPoint(x: canvas.minX + canvas.width * normalized.minX,
-                                         y: canvas.minY + canvas.height * normalized.minY)
-            layer.masksToBounds = true
-            layer.borderWidth = 0.6
-            layer.borderColor = NSColor.disabledControlTextColor.cgColor
-            view.layer?.addSublayer(layer)
-            view.aeroSpacePreviewLayers.append(layer)
+        var area = view.thumbnail.frame
+        if Preferences.aeroSpaceCardStyle == .backdrop {
+            addBackdrop(area, in: view)
+            area = area.insetBy(dx: Self.backdropPadding, dy: Self.backdropPadding)
         }
+        addWindows(card, in: area, of: view)
 
         // One full-size icon per window, including duplicate applications, ordered by MRU.
         // The workspace card temporarily extends the normal leading icon strip. clearPresentation()
@@ -924,6 +965,42 @@ final class AeroSpaceWorkspaceCards {
         let titleX = view.appIcon.frame.minX + stripWidth + Appearance.appIconLabelSpacing
         view.label.frame.origin.x = titleX
         view.label.setWidth(max(1, view.frame.width - titleX - Appearance.edgeInsetsSize - view.statusIcons.totalWidth))
+    }
+
+    private static let windowCornerRadius: CGFloat = 6
+    private static let backdropPadding: CGFloat = 5
+
+    private func addBackdrop(_ frame: CGRect, in view: TileView) {
+        let backdrop = CALayer()
+        backdrop.frame = frame
+        backdrop.backgroundColor = Appearance.fontColor.withAlphaComponent(0.13).cgColor
+        backdrop.cornerRadius = Self.windowCornerRadius + Self.backdropPadding
+        backdrop.cornerCurve = .continuous
+        view.layer?.addSublayer(backdrop)
+        view.aeroSpaceDecorationLayers.append(backdrop)
+    }
+
+    private func addWindows(_ card: Card, in area: CGRect, of view: TileView) {
+        let gap = CGFloat(Preferences.aeroSpaceCardGap)
+        let frames = normalizedToCanvas(layout(of: card), windows: card.windows)
+        // each window gives up half a gap on every side, so the outer ones still reach the edges of `area`
+        let cells = area.insetBy(dx: -gap / 2, dy: -gap / 2)
+        for member in card.windows.reversed() {
+            guard let wid = member.cgWindowId, let normalized = frames[wid] else { continue }
+            let layer = LightImageLayer()
+            if member.thumbnail == nil { layer.contentsGravity = .resizeAspect }
+            layer.updateContents(member.thumbnail ?? .cgImage(member.icon), NSSize(
+                width: max(1, cells.width * normalized.width - gap), height: max(1, cells.height * normalized.height - gap)))
+            layer.frame.origin = CGPoint(x: cells.minX + cells.width * normalized.minX + gap / 2,
+                                         y: cells.minY + cells.height * normalized.minY + gap / 2)
+            layer.cornerRadius = Self.windowCornerRadius
+            layer.cornerCurve = .continuous
+            layer.masksToBounds = true
+            layer.borderWidth = 0.5
+            layer.borderColor = Appearance.fontColor.withAlphaComponent(0.3).cgColor
+            view.layer?.addSublayer(layer)
+            view.aeroSpacePreviewLayers.append(layer)
+        }
     }
 
     /// TileViews are recycled. AltTab restores title geometry and thumbnail visibility on every reuse,

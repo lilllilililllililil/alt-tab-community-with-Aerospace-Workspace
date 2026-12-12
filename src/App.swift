@@ -360,7 +360,7 @@ class App: AppCenterApplication {
     private static func focusThroughAeroSpace(_ window: Window) -> Bool {
         guard SwitcherSession.isActive,
               AeroSpaceWorkspaceCards.shared.activate(window, ordinaryActivation: { [weak window] in window?.focus() }) else { return false }
-        hideUi(true)
+        hideUi()
         return true
     }
 
