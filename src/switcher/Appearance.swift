@@ -17,8 +17,10 @@ class Appearance {
     static var windowMaxWidthInRow = CGFloat(1000)
 
     // size: constants
-    static let maxHeightOnScreen = CGFloat(0.8)
-    static let interCellPadding = CGFloat(1)
+    static var maxHeightOnScreen = CGFloat(0.8)
+    static var interCellPadding = CGFloat(1)
+    /// Between rows of cards. Equal to `interCellPadding` unless the precise size says otherwise.
+    static var rowPadding = CGFloat(1)
     static let intraCellPadding = CGFloat(5)
     static let appIconLabelSpacing = CGFloat(2)
 
@@ -30,10 +32,11 @@ class Appearance {
 
     // theme: constants
     static var enablePanelShadow = true
-    static var highlightFocusedBackgroundColor: NSColor { get { accentColor.withAlphaComponent(0.2) } }
-    static var highlightHoveredBackgroundColor: NSColor { get { accentColor.withAlphaComponent(0.1) } }
-    static var highlightFocusedBorderColor: NSColor { get { accentColor } }
-    static var highlightHoveredBorderColor: NSColor { get { accentColor.withAlphaComponent(0.7) } }
+    static var highlightFocusedBackgroundColor: NSColor { get { accentColor.withAlphaComponent(0.2 * accentOpacity) } }
+    static var highlightHoveredBackgroundColor: NSColor { get { accentColor.withAlphaComponent(0.1 * accentOpacity) } }
+    static var highlightFocusedBorderColor: NSColor { get { accentColor.withAlphaComponent(accentOpacity) } }
+    static var highlightHoveredBorderColor: NSColor { get { accentColor.withAlphaComponent(0.7 * accentOpacity) } }
+    private static var accentOpacity: CGFloat { CGFloat(Preferences.accentOpacity) / 100 }
     /// The system accent color, or the user's own, one for light and one for dark
     static var accentColor: NSColor {
         guard Preferences.customAccentColor else { return NSColor.systemAccentColor }
@@ -72,6 +75,9 @@ class Appearance {
     }
 
     private static func applyConcreteSize(_ size: AppearanceSizePreference, _ isHorizontalScreen: Bool) {
+        maxHeightOnScreen = 0.8
+        interCellPadding = 1
+        rowPadding = 1
         if currentStyle == .appIcons {
             appIconsSize(size)
         } else if currentStyle == .titles {
@@ -122,8 +128,11 @@ class Appearance {
                 fontHeight = 16
         }
         if Preferences.preciseSize {
-            // a tile's height is the share of `maxHeightOnScreen` one row gets
-            rowsCount = maxHeightOnScreen * 100 / CGFloat(max(5, Preferences.preciseThumbnailHeight))
+            rowsCount = CGFloat(max(1, Preferences.preciseRows))
+            maxHeightOnScreen = CGFloat(Preferences.preciseSwitcherHeight) / 100
+            maxWidthOnScreen = CGFloat(Preferences.preciseSwitcherWidth) / 100
+            interCellPadding = CGFloat(Preferences.preciseWindowGap)
+            rowPadding = CGFloat(Preferences.preciseRowGap)
             iconSize = CGFloat(Preferences.preciseIconSize)
             fontHeight = CGFloat(Preferences.preciseFontSize)
         }

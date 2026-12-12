@@ -57,24 +57,30 @@ class CustomizeStyleSheet: SheetWindow {
     }
 }
 
-/// Settings still being tried out. A sheet of their own: the Customize sheet is already as tall as a small screen.
-class BetaAppearanceSheet: SheetWindow {
-    static let searchableStrings = ["Beta", "Custom accent color", "Accent color in light mode", "Accent color in dark mode",
-                                    "Precise size", "Thumbnail height", "Icon size", "Text size"]
-
-    override func makeContentView() -> NSView {
-        let table = TableGroupView(title: "Beta", width: SheetWindow.width)
-        table.addRow(TableGroupView.Row(leftTitle: "Custom accent color",
-            rightViews: [LabelAndControl.makeSwitch("customAccentColor")]))
-        table.addRow(TableGroupView.Row(leftTitle: "Accent color in light mode", rightViews: [Self.makeColorWell("accentColorLight")]))
-        table.addRow(TableGroupView.Row(leftTitle: "Accent color in dark mode", rightViews: [Self.makeColorWell("accentColorDark")]))
-        table.addRow(TableGroupView.Row(leftTitle: "Precise size", subTitle: "Thumbnails style. Replaces the Small, Medium and Large sizes.",
+/// Settings still being tried out, as two sections of the Appearance tab, which scrolls
+enum BetaAppearanceSettings {
+    static func makeViews() -> [NSView] {
+        let accent = TableGroupView(title: "Accent color (beta)", width: SettingsWindow.contentWidth)
+        accent.addRow(TableGroupView.Row(leftTitle: "Own accent color", subTitle: "Left: light mode. Right: dark mode.",
+            rightViews: [makeColorWell("accentColorLight"), makeColorWell("accentColorDark"),
+                         LabelAndControl.makeSwitch("customAccentColor")]))
+        accent.addRow(TableGroupView.Row(leftTitle: "Accent opacity", subTitle: "The selected card's frame and fill.",
+            rightViews: makeSlider("accentOpacity", 10, 100, "%")))
+        accent.addRow(TableGroupView.Row(leftTitle: "Preview frame opacity", subTitle: "The frame around the full-size preview.",
+            rightViews: makeSlider("previewBorderOpacity", 0, 100, "%")))
+        let size = TableGroupView(title: "Precise size (beta)", width: SettingsWindow.contentWidth)
+        size.addRow(TableGroupView.Row(leftTitle: "Precise size",
+            subTitle: "Thumbnails style. While on, it replaces the Small, Medium and Large sizes above.",
             rightViews: [LabelAndControl.makeSwitch("preciseSize")]))
-        table.addRow(TableGroupView.Row(leftTitle: "Thumbnail height",
-            rightViews: Self.makeSlider("preciseThumbnailHeight", 10, 40, "% of screen")))
-        table.addRow(TableGroupView.Row(leftTitle: "Icon size", rightViews: Self.makeSlider("preciseIconSize", 12, 40, "pt")))
-        table.addRow(TableGroupView.Row(leftTitle: "Text size", rightViews: Self.makeSlider("preciseFontSize", 11, 22, "pt")))
-        return table
+        size.addRow(TableGroupView.Row(leftTitle: "Rows", subTitle: "How many rows of cards fit in the switcher.",
+            rightViews: makeSlider("preciseRows", 1, 6, "")))
+        size.addRow(TableGroupView.Row(leftTitle: "Switcher height", rightViews: makeSlider("preciseSwitcherHeight", 40, 100, "% of screen")))
+        size.addRow(TableGroupView.Row(leftTitle: "Switcher width", rightViews: makeSlider("preciseSwitcherWidth", 40, 100, "% of screen")))
+        size.addRow(TableGroupView.Row(leftTitle: "Space between cards", rightViews: makeSlider("preciseWindowGap", 0, 40, "pt")))
+        size.addRow(TableGroupView.Row(leftTitle: "Space between rows", rightViews: makeSlider("preciseRowGap", 0, 40, "pt")))
+        size.addRow(TableGroupView.Row(leftTitle: "Icon size", rightViews: makeSlider("preciseIconSize", 12, 40, "pt")))
+        size.addRow(TableGroupView.Row(leftTitle: "Text size", rightViews: makeSlider("preciseFontSize", 11, 22, "pt")))
+        return [accent, size]
     }
 
     private static func makeColorWell(_ key: String) -> NSColorWell {
@@ -87,13 +93,14 @@ class BetaAppearanceSheet: SheetWindow {
         return well
     }
 
-    private static func makeSlider(_ key: String, _ min: Double, _ max: Double, _ unit: String) -> [NSView] {
-        let views = LabelAndControl.makeLabelWithSlider("", key, min, max, Int(max - min) + 1, true, unit, width: 140)
-        // each change rebuilds the switcher's layout: once on release, not on every step of a drag
+    /// One look for every beta slider: same track width, no tick marks, value in a fixed-width column
+    static func makeSlider(_ key: String, _ min: Double, _ max: Double, _ unit: String) -> [NSView] {
+        let views = LabelAndControl.makeLabelWithSlider("", key, min, max, 0, false, unit, width: 160)
+        // a change rebuilds the switcher's layout: once on release, not on every step of a drag
         (views[1] as! NSSlider).isContinuous = false
         let value = views[2] as! NSTextField
         value.alignment = .right
-        value.fit(90, value.fittingSize.height)
+        value.fit(96, value.fittingSize.height)
         return [views[1], value]
     }
 }

@@ -174,7 +174,7 @@ private class BorderView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         let path = NSBezierPath(rect: bounds)
         path.append(NSBezierPath(roundedRect: bounds.insetBy(dx: 5, dy: 5), xRadius: 5, yRadius: 5).reversed)
-        Appearance.accentColor.withAlphaComponent(0.5).setFill()
+        Appearance.accentColor.withAlphaComponent(CGFloat(Preferences.previewBorderOpacity) / 100).setFill()
         path.fill()
     }
 }

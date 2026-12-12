@@ -22,6 +22,8 @@ enum TileGridLayout {
         let padding: CGFloat
         let isLeftToRight: Bool
         var searchVisible = false
+        /// Between rows; `padding` when nil
+        var rowPadding: CGFloat? = nil
     }
 
     struct Plan {
@@ -42,7 +44,7 @@ enum TileGridLayout {
             }
             widths = tileWidths
             var grid = compute(Input(widths: tileWidths, tileHeight: metrics.tileHeight, widthMax: metrics.widthMax,
-                padding: metrics.padding, isLeftToRight: metrics.isLeftToRight))
+                padding: metrics.padding, rowPadding: metrics.rowPadding, isLeftToRight: metrics.isLeftToRight))
             let minimum = (metrics.searchVisible || widths.isEmpty) ? min(metrics.widthMax, 320) : 0
             viewportWidth = max(min(grid.maxX, metrics.widthMax), minimum)
             let crop = metrics.isLeftToRight ? 0 : rightToLeftCropOffset(layoutWidth: metrics.widthMax, viewportWidth: viewportWidth)
@@ -96,13 +98,16 @@ enum TileGridLayout {
         var tileHeight: CGFloat
         var widthMax: CGFloat
         var padding: CGFloat
+        var rowPadding: CGFloat
         var isLeftToRight: Bool
 
-        init(widths: [CGFloat], tileHeight: CGFloat, widthMax: CGFloat, padding: CGFloat, isLeftToRight: Bool = true) {
+        init(widths: [CGFloat], tileHeight: CGFloat, widthMax: CGFloat, padding: CGFloat, rowPadding: CGFloat? = nil,
+             isLeftToRight: Bool = true) {
             self.widths = widths
             self.tileHeight = tileHeight
             self.widthMax = widthMax
             self.padding = padding
+            self.rowPadding = rowPadding ?? padding
             self.isLeftToRight = isLeftToRight
         }
     }
@@ -162,7 +167,7 @@ enum TileGridLayout {
             if !rows[rows.count - 1].isEmpty && (advance + width + input.padding).rounded(.down) > input.widthMax {
                 rows.append([])
                 advance = input.padding
-                y = (y + input.tileHeight + input.padding).rounded(.down)
+                y = (y + input.tileHeight + input.rowPadding).rounded(.down)
             }
             origins.append(CGPoint(x: advance, y: y))
             rows[rows.count - 1].append(index)

@@ -386,8 +386,6 @@ class AppearanceTab: NSObject {
     static var animationsButton: NSButton!
     static var customizeStyleSheet: CustomizeStyleSheet!
     static var animationsSheet: AnimationsSheet!
-    static var betaButton: NSButton!
-    static var betaSheet: BetaAppearanceSheet!
     private static var preferredScreenDropdown: NSPopUpButton?
 
     /// One icon button per overridable preference, parked at the trailing edge of each row (same
@@ -399,7 +397,6 @@ class AppearanceTab: NSObject {
     static func initTab() -> NSView {
         customizeStyleButton = NSButton(title: getCustomizeStyleButtonTitle(), target: self, action: #selector(showCustomizeStyleSheet))
         animationsButton = NSButton(title: NSLocalizedString("Animations", comment: "") + "…", target: self, action: #selector(showAnimationsSheet))
-        betaButton = NSButton(title: "Beta…", target: self, action: #selector(showBetaSheet))
         // Sheets are constructed lazily on first show — see `showCustomizeStyleSheet` /
         // `showAnimationsSheet`. Pre-build search is satisfied by the sheets' static
         // `searchableStrings`, consulted through `SettingsSearchIndex`.
@@ -414,8 +411,6 @@ class AppearanceTab: NSObject {
         animationsButton = nil
         customizeStyleSheet = nil
         animationsSheet = nil
-        betaButton = nil
-        betaSheet = nil
         preferredScreenDropdown = nil
         overrideInfoIcons.removeAll()
     }
@@ -429,7 +424,7 @@ class AppearanceTab: NSObject {
         // 20pt here pushes the TGV content to `container.leading + 20`, while the section title
         // sits at `container.leading + TableGroupView.padding(10)` — a 10pt visible misalignment
         // between the title and the row content below it.
-        let view = TableGroupSetView(originalViews: [appearanceView, multipleScreensView, animationsButton, betaButton], titleTableGroupSpacing: 15, padding: 0, bottomPadding: 0)
+        let view = TableGroupSetView(originalViews: [appearanceView, multipleScreensView] + BetaAppearanceSettings.makeViews() + [animationsButton], titleTableGroupSpacing: 15, padding: 0, bottomPadding: 0)
         view.translatesAutoresizingMaskIntoConstraints = false
         view.widthAnchor.constraint(equalToConstant: view.fittingSize.width).isActive = true
         return view
@@ -620,10 +615,5 @@ class AppearanceTab: NSObject {
     @objc static func showAnimationsSheet() {
         if animationsSheet == nil { animationsSheet = AnimationsSheet() }
         SettingsWindow.shared.beginSheetWithSearchHighlight(animationsSheet)
-    }
-
-    @objc static func showBetaSheet() {
-        if betaSheet == nil { betaSheet = BetaAppearanceSheet() }
-        SettingsWindow.shared.beginSheetWithSearchHighlight(betaSheet)
     }
 }

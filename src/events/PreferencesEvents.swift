@@ -14,7 +14,11 @@ class PreferencesEvents {
         "showOnScreen",
         "preferredScreen",
         "preciseSize",
-        "preciseThumbnailHeight",
+        "preciseRows",
+        "preciseSwitcherHeight",
+        "preciseSwitcherWidth",
+        "preciseWindowGap",
+        "preciseRowGap",
         "preciseIconSize",
         "preciseFontSize",
     ]

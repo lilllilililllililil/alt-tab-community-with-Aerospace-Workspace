@@ -812,7 +812,6 @@ class SettingsWindow: NSWindow {
         guard let action = button.action else { return nil }
         if action == #selector(AppearanceTab.showCustomizeStyleSheet) { return AppearanceTab.customizeStyleSheet }
         if action == #selector(AppearanceTab.showAnimationsSheet) { return AppearanceTab.animationsSheet }
-        if action == #selector(AppearanceTab.showBetaSheet) { return AppearanceTab.betaSheet }
         if action == #selector(ControlsTab.showShortcutsSettings) { return ControlsTab.shortcutsWhenActiveSheet }
         if action == #selector(ControlsTab.showAdditionalControlsSettings) { return ControlsTab.additionalControlsSheet }
         return nil

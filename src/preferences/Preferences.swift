@@ -57,7 +57,13 @@ class Preferences {
             "accentColorLight": "#007AFF",
             "accentColorDark": "#0A84FF",
             "preciseSize": "false",
-            "preciseThumbnailHeight": "27",
+            "preciseRows": "3",
+            "preciseSwitcherHeight": "80",
+            "preciseSwitcherWidth": "90",
+            "preciseWindowGap": "1",
+            "preciseRowGap": "1",
+            "accentOpacity": "100",
+            "previewBorderOpacity": "50",
             "preciseIconSize": "28",
             "preciseFontSize": "16",
             "screenRecordingPermissionSkipped": "false",
@@ -157,7 +163,13 @@ class Preferences {
     static var accentColorLight: String { CachedUserDefaults.string("accentColorLight") }
     static var accentColorDark: String { CachedUserDefaults.string("accentColorDark") }
     static var preciseSize: Bool { CachedUserDefaults.bool("preciseSize") }
-    static var preciseThumbnailHeight: Int { CachedUserDefaults.int("preciseThumbnailHeight") }
+    static var preciseRows: Int { CachedUserDefaults.int("preciseRows") }
+    static var preciseSwitcherHeight: Int { CachedUserDefaults.int("preciseSwitcherHeight") }
+    static var preciseSwitcherWidth: Int { CachedUserDefaults.int("preciseSwitcherWidth") }
+    static var preciseWindowGap: Int { CachedUserDefaults.int("preciseWindowGap") }
+    static var preciseRowGap: Int { CachedUserDefaults.int("preciseRowGap") }
+    static var accentOpacity: Int { CachedUserDefaults.int("accentOpacity") }
+    static var previewBorderOpacity: Int { CachedUserDefaults.int("previewBorderOpacity") }
     static var preciseIconSize: Int { CachedUserDefaults.int("preciseIconSize") }
     static var preciseFontSize: Int { CachedUserDefaults.int("preciseFontSize") }
     static var crashPolicy: CrashPolicyPreference { CachedUserDefaults.macroPref("crashPolicy", CrashPolicyPreference.allCases) }

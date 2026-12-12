@@ -607,7 +607,8 @@ class TileView: FlippedView {
         }
         return .init(thumbnailLimit: thumbnailLimit(), minTileWidth: minThumbnailWidth(), fixedContentWidth: fixedWidth,
             horizontalInsets: insets, tileHeight: height, widthMax: widthMax, padding: Appearance.interCellPadding,
-            isLeftToRight: App.shared.userInterfaceLayoutDirection == .leftToRight, searchVisible: TilesView.isSearchModeOn)
+            isLeftToRight: App.shared.userInterfaceLayoutDirection == .leftToRight, searchVisible: TilesView.isSearchModeOn,
+            rowPadding: Appearance.rowPadding)
     }
 
     private func getAccessibilityHelp(_ appName: String?, _ dockLabel: String?) -> String {
@@ -664,10 +665,10 @@ class TileView: FlippedView {
     }
 
     /// The maximum height that a thumbnail can be drawn
-    /// maxThumbnailsHeight = maxThumbnailHeight * rowCount + interCellPadding * (rowCount - 1)
-    /// maxThumbnailHeight = (maxThumbnailsHeight - interCellPadding * (rowCount - 1)) / rowCount
+    /// maxThumbnailsHeight = 2 * interCellPadding + maxThumbnailHeight * rowCount + rowPadding * (rowCount - 1)
     static func maxThumbnailHeight(_ screen: NSScreen = NSScreen.preferred) -> CGFloat {
-        return ((TilesPanel.maxThumbnailsHeight(screen) - Appearance.interCellPadding) / Appearance.rowsCount - Appearance.interCellPadding).rounded()
+        let height = TilesPanel.maxThumbnailsHeight(screen) - Appearance.interCellPadding * 2 + Appearance.rowPadding
+        return (height / Appearance.rowsCount - Appearance.rowPadding).rounded()
     }
 
     static func thumbnailSize(_ imageSize: NSSize?, _ isWindowlessApp: Bool) -> NSSize {
