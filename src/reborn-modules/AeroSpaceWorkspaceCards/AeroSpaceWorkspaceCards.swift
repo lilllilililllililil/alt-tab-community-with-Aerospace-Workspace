@@ -1013,14 +1013,20 @@ final class AeroSpaceWorkspaceCards {
         view.label.setWidth(max(1, view.frame.width - titleX - Appearance.edgeInsetsSize - view.statusIcons.totalWidth))
     }
 
-    private static let windowCornerRadius: CGFloat = 6
     private static let backdropPadding: CGFloat = 5
+    /// Corner radius of a plain macOS window, which its capture already shows
+    private static var systemWindowCornerRadius: CGFloat {
+        if #available(macOS 26.0, *) { return 16 }
+        return 10
+    }
 
     private func addBackdrop(_ frame: CGRect, in view: TileView) {
         let backdrop = CALayer()
         backdrop.frame = frame
         backdrop.backgroundColor = Appearance.fontColor.withAlphaComponent(0.13).cgColor
-        backdrop.cornerRadius = Self.windowCornerRadius + Self.backdropPadding
+        // concentric with the corners of the scaled-down windows inside it
+        let scale = Self.screenArea().map { frame.width / $0.width } ?? 0.25
+        backdrop.cornerRadius = Self.systemWindowCornerRadius * scale + Self.backdropPadding
         backdrop.cornerCurve = .continuous
         view.layer?.addSublayer(backdrop)
         view.aeroSpaceDecorationLayers.append(backdrop)
@@ -1039,11 +1045,6 @@ final class AeroSpaceWorkspaceCards {
                 width: max(1, cells.width * normalized.width - gap), height: max(1, cells.height * normalized.height - gap)))
             layer.frame.origin = CGPoint(x: cells.minX + cells.width * normalized.minX + gap / 2,
                                          y: cells.minY + cells.height * normalized.minY + gap / 2)
-            layer.cornerRadius = Self.windowCornerRadius
-            layer.cornerCurve = .continuous
-            layer.masksToBounds = true
-            layer.borderWidth = 0.5
-            layer.borderColor = Appearance.fontColor.withAlphaComponent(0.3).cgColor
             view.layer?.addSublayer(layer)
             view.aeroSpacePreviewLayers.append(layer)
         }
