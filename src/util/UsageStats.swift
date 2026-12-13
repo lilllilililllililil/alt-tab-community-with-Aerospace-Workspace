@@ -11,10 +11,10 @@ struct UsageStats {
     private static let writeQueue = DispatchQueue(label: "UsageStats.writeQueue", qos: .utility)
     private static let maxAge: TimeInterval = 365 * 24 * 3600
     private static let allKeys = ["triggers", "searches", "triggersAppIcons", "triggersTitles", "triggersAutoSize", "triggersExtraShortcuts"]
-    /// A summon burst (hold-to-cycle) records repeatedly; coalescing costs at most this much unflushed data
-    /// if the app is killed rather than quit, which for usage counters is a better trade than one full array
-    /// write per summon. `flushNow` covers the normal quit.
-    private static let flushDelay: TimeInterval = 2
+    /// Coalescing costs at most this much unflushed data if the app is killed rather than quit. A flush writes
+    /// the whole year: with ~65k triggers that is a 600 KB plist, which with a 2s delay took ~0.8s of CPU in
+    /// 150s of switching. `flushNow` covers the normal quit.
+    private static let flushDelay: TimeInterval = 300
     private(set) static var searchRecordedThisSession = false
 
     /// `writeQueue`-owned. Nil value = not loaded from `UserDefaults` yet.
