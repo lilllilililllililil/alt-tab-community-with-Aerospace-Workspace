@@ -207,7 +207,7 @@ class TileView: FlippedView {
 
     private func applyShadows() {
         thumbnail.applyShadow(WindowEdge.current == .shadow ? TileView.makeThumbnailShadow(Appearance.imagesShadowColor) : nil)
-        appIcon.applyShadow(TileView.makeAppIconShadow(Appearance.imagesShadowColor))
+        appIcon.applyShadow(WindowEdge.appIconShadow ? TileView.makeAppIconShadow(Appearance.imagesShadowColor) : nil)
         dockLabelIcon.shadow = TileView.makeShadow(Appearance.imagesShadowColor)
     }
 

@@ -27,6 +27,8 @@ class PreferencesEvents {
         "windowEdgeOpacityDark",
         "windowEdgeWidth",
         "windowEdgeGap",
+        "appIconShadowLight",
+        "appIconShadowDark",
         "preciseIconSize",
         "preciseFontSize",
     ]

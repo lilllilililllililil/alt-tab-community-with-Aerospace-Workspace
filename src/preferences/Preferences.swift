@@ -72,6 +72,8 @@ class Preferences {
             "windowEdgeOpacityDark": "20",
             "windowEdgeWidth": "2",
             "windowEdgeGap": "0",
+            "appIconShadowLight": "true",
+            "appIconShadowDark": "true",
             "preciseIconSize": "28",
             "preciseFontSize": "16",
             "screenRecordingPermissionSkipped": "false",

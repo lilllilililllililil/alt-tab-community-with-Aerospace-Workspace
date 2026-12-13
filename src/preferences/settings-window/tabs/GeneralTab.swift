@@ -45,7 +45,7 @@ class GeneralTab {
         let aeroSpaceCardStyle = TableGroupView.Row(leftTitle: "AeroSpace card style",
             rightViews: [LabelAndControl.makeDropdown("aeroSpaceCardStyle", AeroSpaceCardStylePreference.allCases)])
         let aeroSpaceCardGap = TableGroupView.Row(leftTitle: "Gap between windows in a card",
-            rightViews: BetaAppearanceSettings.makeSlider("aeroSpaceCardGap", 0, 12, "pt"))
+            rightViews: BetaAppearanceSettings.makeNumberField("aeroSpaceCardGap", 0, 12, "pt"))
         let aeroSpaceCardIcon = TableGroupView.Row(leftTitle: "AeroSpace card icon",
             subTitle: "Two panes for up to two windows, three tiles from three.",
             rightViews: [LabelAndControl.makeSwitch("aeroSpaceCardIcon")])

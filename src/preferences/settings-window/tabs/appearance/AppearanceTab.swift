@@ -425,6 +425,7 @@ class AppearanceTab: NSObject {
         // sits at `container.leading + TableGroupView.padding(10)` — a 10pt visible misalignment
         // between the title and the row content below it.
         let view = TableGroupSetView(originalViews: [appearanceView, multipleScreensView] + BetaAppearanceSettings.makeViews() + [animationsButton], titleTableGroupSpacing: 15, padding: 0, bottomPadding: 0)
+        BetaAppearanceSettings.refreshThemeTables()
         view.translatesAutoresizingMaskIntoConstraints = false
         view.widthAnchor.constraint(equalToConstant: view.fittingSize.width).isActive = true
         return view
@@ -457,6 +458,7 @@ class AppearanceTab: NSObject {
             rightViews: [LabelAndControl.makeSegmentedControl("appearanceTheme", AppearanceThemePreference.allCases, segmentWidth: 105, extraAction: { _ in
                 ControlsTab.syncOverrideControlsToGlobal()
                 refreshAllOverrideInfoLabels()
+                BetaAppearanceSettings.refreshThemeTables()
             }), makeOverrideIcon("appearanceThemeOverride")])
         addAfterKeysReleasedRow(table)
         addPreviewSelectedWindowRow(table)

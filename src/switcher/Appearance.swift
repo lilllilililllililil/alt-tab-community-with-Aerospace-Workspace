@@ -216,7 +216,8 @@ class Appearance {
 
     private static func darkTheme() {
         fontColor = .white.withAlphaComponent(0.85)
-        imagesShadowColor = .gray.withAlphaComponent(0.8)
+        // gray, as in the light theme, is lighter than a dark panel: shadows looked like a glow
+        imagesShadowColor = .black.withAlphaComponent(0.8)
         material = LegacyMaterial.dark
     }
 }
@@ -260,6 +261,7 @@ enum WindowEdge: String, CaseIterable {
 
     private static var themeSuffix: String { Appearance.currentTheme == .dark ? "Dark" : "Light" }
     static var current: WindowEdge { WindowEdge(rawValue: CachedUserDefaults.string("windowEdge" + themeSuffix)) ?? .shadow }
+    static var appIconShadow: Bool { CachedUserDefaults.bool("appIconShadow" + themeSuffix) }
 
     static var borderColor: NSColor {
         let color = NSColor(hexString: CachedUserDefaults.string("windowEdgeColor" + themeSuffix)) ?? .white
