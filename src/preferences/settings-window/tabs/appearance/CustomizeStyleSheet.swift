@@ -155,7 +155,8 @@ enum BetaAppearanceSettings {
             let clamped = Swift.min(max, Swift.max(min, value))
             field?.stringValue = String(clamped)
             stepper?.integerValue = clamped
-            guard String(clamped) != CachedUserDefaults.string(key) else { return }
+            // read as an Int: the cache keeps a key's first-read type, and `string()` force-casts it
+            guard clamped != CachedUserDefaults.int(key) else { return }
             Preferences.set(key, String(clamped))
         }
         stepper.onAction = { control in save((control as! NSStepper).integerValue) }
