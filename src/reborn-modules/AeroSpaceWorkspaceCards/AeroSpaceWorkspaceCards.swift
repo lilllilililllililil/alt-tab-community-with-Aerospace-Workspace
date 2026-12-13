@@ -1013,12 +1013,7 @@ final class AeroSpaceWorkspaceCards {
         view.label.setWidth(max(1, view.frame.width - titleX - Appearance.edgeInsetsSize - view.statusIcons.totalWidth))
     }
 
-    private static let backdropPadding: CGFloat = 5
-    /// Corner radius of a plain macOS window, which its capture already shows
-    private static var systemWindowCornerRadius: CGFloat {
-        if #available(macOS 26.0, *) { return 16 }
-        return 10
-    }
+    static let backdropPadding: CGFloat = 5
 
     private func addBackdrop(_ frame: CGRect, in view: TileView) {
         let backdrop = CALayer()
@@ -1026,7 +1021,7 @@ final class AeroSpaceWorkspaceCards {
         backdrop.backgroundColor = Appearance.fontColor.withAlphaComponent(0.13).cgColor
         // concentric with the corners of the scaled-down windows inside it
         let scale = Self.screenArea().map { frame.width / $0.width } ?? 0.25
-        backdrop.cornerRadius = Self.systemWindowCornerRadius * scale + Self.backdropPadding
+        backdrop.cornerRadius = WindowEdge.systemWindowCornerRadius * scale + Self.backdropPadding
         backdrop.cornerCurve = .continuous
         view.layer?.addSublayer(backdrop)
         view.aeroSpaceDecorationLayers.append(backdrop)

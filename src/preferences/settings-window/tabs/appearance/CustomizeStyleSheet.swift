@@ -80,7 +80,27 @@ enum BetaAppearanceSettings {
         size.addRow(TableGroupView.Row(leftTitle: "Space between rows", rightViews: makeSlider("preciseRowGap", 0, 40, "pt")))
         size.addRow(TableGroupView.Row(leftTitle: "Icon size", rightViews: makeSlider("preciseIconSize", 12, 40, "pt")))
         size.addRow(TableGroupView.Row(leftTitle: "Text size", rightViews: makeSlider("preciseFontSize", 11, 22, "pt")))
-        return [accent, size]
+        let edge = TableGroupView(title: "Window edge (beta)", width: SettingsWindow.contentWidth)
+        for (theme, suffix) in [("light", "Light"), ("dark", "Dark")] {
+            edge.addRow(TableGroupView.Row(leftTitle: "In \(theme) mode", subTitle: "Border color on the left.",
+                rightViews: [makeColorWell("windowEdgeColor" + suffix), makeEdgeDropdown("windowEdge" + suffix)]))
+            edge.addRow(TableGroupView.Row(leftTitle: "Border opacity in \(theme) mode",
+                rightViews: makeSlider("windowEdgeOpacity" + suffix, 0, 100, "%")))
+        }
+        edge.addRow(TableGroupView.Row(leftTitle: "Border width", subTitle: "In pixels: 1 is the thinnest line the screen can show.",
+            rightViews: makeSlider("windowEdgeWidth", 1, 8, "px")))
+        edge.addRow(TableGroupView.Row(leftTitle: "Space to border", rightViews: makeSlider("windowEdgeGap", 0, 12, "pt")))
+        return [accent, size, edge]
+    }
+
+    private static func makeEdgeDropdown(_ key: String) -> NSPopUpButton {
+        let dropdown = PopupButtonLikeSystemSettings()
+        dropdown.addItems(withTitles: WindowEdge.allCases.map { $0.title })
+        dropdown.selectItem(at: WindowEdge.allCases.firstIndex { $0.rawValue == CachedUserDefaults.string(key) } ?? 0)
+        dropdown.onAction = { control in
+            Preferences.set(key, WindowEdge.allCases[(control as! NSPopUpButton).indexOfSelectedItem].rawValue)
+        }
+        return dropdown
     }
 
     private static func makeColorWell(_ key: String) -> NSColorWell {

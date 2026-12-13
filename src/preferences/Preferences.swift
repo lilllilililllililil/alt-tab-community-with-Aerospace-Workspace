@@ -64,6 +64,14 @@ class Preferences {
             "preciseRowGap": "1",
             "accentOpacity": "100",
             "previewBorderOpacity": "50",
+            "windowEdgeLight": "shadow",
+            "windowEdgeDark": "shadow",
+            "windowEdgeColorLight": "#000000",
+            "windowEdgeColorDark": "#FFFFFF",
+            "windowEdgeOpacityLight": "25",
+            "windowEdgeOpacityDark": "20",
+            "windowEdgeWidth": "2",
+            "windowEdgeGap": "0",
             "preciseIconSize": "28",
             "preciseFontSize": "16",
             "screenRecordingPermissionSkipped": "false",
@@ -170,6 +178,8 @@ class Preferences {
     static var preciseRowGap: Int { CachedUserDefaults.int("preciseRowGap") }
     static var accentOpacity: Int { CachedUserDefaults.int("accentOpacity") }
     static var previewBorderOpacity: Int { CachedUserDefaults.int("previewBorderOpacity") }
+    static var windowEdgeWidth: Int { CachedUserDefaults.int("windowEdgeWidth") }
+    static var windowEdgeGap: Int { CachedUserDefaults.int("windowEdgeGap") }
     static var preciseIconSize: Int { CachedUserDefaults.int("preciseIconSize") }
     static var preciseFontSize: Int { CachedUserDefaults.int("preciseFontSize") }
     static var crashPolicy: CrashPolicyPreference { CachedUserDefaults.macroPref("crashPolicy", CrashPolicyPreference.allCases) }

@@ -17,6 +17,8 @@ class TileView: FlippedView {
     var aeroSpaceIconLayers = [LightImageLayer]()
     var aeroSpaceDecorationLayers = [CALayer]()
     var modalCardLayers = [CALayer]()
+    /// The border option of the beta window edge setting
+    let edgeLayer = CALayer()
     private var fullTitle = ""
     private var fullTitleWidth = CGFloat(0)
     private struct PlainTitle: Equatable {
@@ -106,6 +108,29 @@ class TileView: FlippedView {
         applySearchHighlight()
         AeroSpaceWorkspaceCards.shared.configurePresentation(in: self, for: element)
         ModalWindowCards.shared.configurePresentation(in: self, for: element)
+        updateEdge(element)
+    }
+
+    /// Drawn around what stands for the window: its thumbnail, or the whole card of a workspace or of a dialog
+    private func updateEdge(_ element: Window) {
+        let isCard = !aeroSpacePreviewLayers.isEmpty || !modalCardLayers.isEmpty
+        guard WindowEdge.current == .border, !Appearance.hideThumbnails, !element.isWindowlessApp,
+              isCard || (!thumbnail.isHidden && element.thumbnail != nil) else {
+            edgeLayer.isHidden = true
+            return
+        }
+        let area = thumbnail.frame
+        let width = WindowEdge.borderWidth
+        let outset = CGFloat(Preferences.windowEdgeGap) + width
+        // what the corners of the drawn windows are scaled from: the window, or the screen a workspace card maps
+        let source = aeroSpacePreviewLayers.isEmpty ? element.thumbnailArea?.width : NSScreen.preferred.frame.width
+        let innerRadius = WindowEdge.systemWindowCornerRadius * area.width / max(1, source ?? area.width * 4)
+            + (aeroSpaceDecorationLayers.isEmpty ? 0 : AeroSpaceWorkspaceCards.backdropPadding)
+        edgeLayer.frame = area.insetBy(dx: -outset, dy: -outset)
+        edgeLayer.cornerRadius = innerRadius + outset
+        edgeLayer.borderWidth = width
+        edgeLayer.borderColor = WindowEdge.borderColor.cgColor
+        edgeLayer.isHidden = false
     }
 
     func showAppIconsLabel() {
@@ -140,6 +165,10 @@ class TileView: FlippedView {
         // outlive any single style, so we toggle visibility in `applyCurrentStyle()` instead of
         // conditionally attaching at init time.
         layer!.addSublayer(thumbnail)
+        edgeLayer.cornerCurve = .continuous
+        edgeLayer.isHidden = true
+        edgeLayer.actions = TileView.nullActions.merging(["borderColor": NSNull(), "borderWidth": NSNull(), "cornerRadius": NSNull()]) { $1 }
+        layer!.addSublayer(edgeLayer)
         addSubviews([label, statusIcons])
         setSubviewAbove(windowlessAppIndicator)
         addSubview(dockLabelIcon)
@@ -177,7 +206,7 @@ class TileView: FlippedView {
     }
 
     private func applyShadows() {
-        thumbnail.applyShadow(TileView.makeThumbnailShadow(Appearance.imagesShadowColor))
+        thumbnail.applyShadow(WindowEdge.current == .shadow ? TileView.makeThumbnailShadow(Appearance.imagesShadowColor) : nil)
         appIcon.applyShadow(TileView.makeAppIconShadow(Appearance.imagesShadowColor))
         dockLabelIcon.shadow = TileView.makeShadow(Appearance.imagesShadowColor)
     }

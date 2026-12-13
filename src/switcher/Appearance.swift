@@ -245,3 +245,33 @@ enum LegacyMaterial {
     static let mediumLight = NSVisualEffectView.Material(rawValue: 8)!
     static let ultraDark = NSVisualEffectView.Material(rawValue: 9)!
 }
+
+/// What surrounds each window in the switcher, chosen separately for the light and the dark theme
+enum WindowEdge: String, CaseIterable {
+    case shadow, border, none
+
+    var title: String {
+        switch self {
+        case .shadow: return "Shadow"
+        case .border: return "Border"
+        case .none: return "None"
+        }
+    }
+
+    private static var themeSuffix: String { Appearance.currentTheme == .dark ? "Dark" : "Light" }
+    static var current: WindowEdge { WindowEdge(rawValue: CachedUserDefaults.string("windowEdge" + themeSuffix)) ?? .shadow }
+
+    static var borderColor: NSColor {
+        let color = NSColor(hexString: CachedUserDefaults.string("windowEdgeColor" + themeSuffix)) ?? .white
+        return color.withAlphaComponent(CGFloat(CachedUserDefaults.int("windowEdgeOpacity" + themeSuffix)) / 100)
+    }
+
+    /// The setting is in pixels, so 1 stays a hairline on a Retina screen
+    static var borderWidth: CGFloat { CGFloat(max(1, Preferences.windowEdgeWidth)) / NSScreen.preferred.backingScaleFactor }
+
+    /// Corner radius of a plain macOS window, which its capture already shows
+    static var systemWindowCornerRadius: CGFloat {
+        if #available(macOS 26.0, *) { return 16 }
+        return 10
+    }
+}
