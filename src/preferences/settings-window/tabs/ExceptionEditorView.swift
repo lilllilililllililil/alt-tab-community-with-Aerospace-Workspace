@@ -244,6 +244,11 @@ class ExceptionEditorView: NSView {
     private func makeStackRow() -> NSView {
         stackSwitch.target = self
         stackSwitch.action = #selector(stackChanged(_:))
+        // the row holds each control at its own size, and this button's own size is not the switch drawn in it
+        let size = stackSwitch.switchButton.intrinsicContentSize
+        stackSwitch.translatesAutoresizingMaskIntoConstraints = false
+        stackSwitch.widthAnchor.constraint(equalToConstant: size.width).isActive = true
+        stackSwitch.heightAnchor.constraint(equalToConstant: size.height).isActive = true
         return makeRow(label: makeRowLabel("Stack windows in one card"), control: stackSwitch)
     }
 
