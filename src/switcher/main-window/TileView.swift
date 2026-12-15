@@ -17,6 +17,7 @@ class TileView: FlippedView {
     var aeroSpaceIconLayers = [LightImageLayer]()
     var aeroSpaceDecorationLayers = [CALayer]()
     var modalCardLayers = [CALayer]()
+    var stackCardLayers = [CALayer]()
     /// The border option of the beta window edge setting
     let edgeLayer = CALayer()
     private var fullTitle = ""
@@ -108,12 +109,13 @@ class TileView: FlippedView {
         applySearchHighlight()
         AeroSpaceWorkspaceCards.shared.configurePresentation(in: self, for: element)
         ModalWindowCards.shared.configurePresentation(in: self, for: element)
+        AppWindowStacks.shared.configurePresentation(in: self, for: element)
         updateEdge(element)
     }
 
     /// Drawn around what stands for the window: its thumbnail, or the whole card of a workspace or of a dialog
     private func updateEdge(_ element: Window) {
-        let isCard = !aeroSpacePreviewLayers.isEmpty || !modalCardLayers.isEmpty
+        let isCard = !aeroSpacePreviewLayers.isEmpty || !modalCardLayers.isEmpty || !stackCardLayers.isEmpty
         guard WindowEdge.current == .border, !Appearance.hideThumbnails, !element.isWindowlessApp,
               isCard || (!thumbnail.isHidden && element.thumbnail != nil) else {
             edgeLayer.isHidden = true
@@ -621,6 +623,7 @@ class TileView: FlippedView {
     static func thumbnailSource(_ window: Window) -> TileGridLayout.Source {
         if let size = AeroSpaceWorkspaceCards.shared.previewSize(for: window) { return .init(size: size, isIcon: false) }
         if let size = ModalWindowCards.shared.previewSize(for: window) { return .init(size: size, isIcon: false) }
+        if let size = AppWindowStacks.shared.previewSize(for: window) { return .init(size: size, isIcon: false) }
         if window.thumbnail != nil { return .init(size: window.thumbnailArea?.size, isIcon: false) }
         let reserve = ThumbnailPlaceholderLayout.reservesWindowGeometry(window.size, screenRecordingGranted: ScreenRecordingPermission.status == .granted)
         return .init(size: reserve ? window.size : window.icon?.size(), isIcon: !reserve)

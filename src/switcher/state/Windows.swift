@@ -111,6 +111,7 @@ class Windows {
         refreshWhichWindowsToShowTheUser()
         ModalWindowCards.shared.applyProjection()
         AeroSpaceWorkspaceCards.shared.applyProjection()
+        AppWindowStacks.shared.applyProjection()
         sort()
         return true
     }

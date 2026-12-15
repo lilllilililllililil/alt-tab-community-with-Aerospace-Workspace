@@ -14,6 +14,7 @@ class ExceptionEditorView: NSView {
     private let bundleIdField = NSTextField(string: "")
     private let hideDropdown = PopupButtonLikeSystemSettings()
     private let ignoreDropdown = PopupButtonLikeSystemSettings()
+    private let stackSwitch = Switch()
     private var patternsRow: NSView?
     private var patternsListStack = NSStackView()
 
@@ -90,6 +91,7 @@ class ExceptionEditorView: NSView {
         let hideRow = makeHideRow()
         let patternsRow = makePatternsRow()
         let ignoreRow = makeIgnoreRow()
+        let stackRow = makeStackRow()
         self.patternsRow = patternsRow
 
         addToGroup(rows, view: bundleRow, addSeparator: false)
@@ -98,6 +100,7 @@ class ExceptionEditorView: NSView {
         patternsRow.leadingAnchor.constraint(equalTo: rows.leadingAnchor).isActive = true
         patternsRow.trailingAnchor.constraint(equalTo: rows.trailingAnchor).isActive = true
         addToGroup(rows, view: ignoreRow, addSeparator: true)
+        addToGroup(rows, view: stackRow, addSeparator: true)
 
         // The card is a background sibling (not the rows' container) so the stack drives its size.
         let card = TableGroupView.makeCard()
@@ -238,6 +241,12 @@ class ExceptionEditorView: NSView {
         return row
     }
 
+    private func makeStackRow() -> NSView {
+        stackSwitch.target = self
+        stackSwitch.action = #selector(stackChanged(_:))
+        return makeRow(label: makeRowLabel("Stack windows in one card"), control: stackSwitch)
+    }
+
     private func makeRow(label: NSTextField, control: NSView, controlMinWidth: CGFloat = 0) -> NSView {
         let spacer = NSView()
         spacer.translatesAutoresizingMaskIntoConstraints = false
@@ -279,6 +288,7 @@ class ExceptionEditorView: NSView {
         if ignoreIndex >= 0, ignoreIndex < ignoreDropdown.numberOfItems {
             ignoreDropdown.selectItem(at: ignoreIndex)
         }
+        stackSwitch.setSilently(entry.stack ? .on : .off)
         rebuildPatternsList()
         updatePatternsVisibility()
         // Header icon/name only refresh if bundle ID actually changed since last resolution.
@@ -327,6 +337,17 @@ class ExceptionEditorView: NSView {
             entry.ignore = ExceptionIgnorePreference.allCases[i]
             emitChange()
         }
+    }
+
+    /// A stack of windows that are always hidden shows nothing, so turning it on stops hiding them
+    @objc private func stackChanged(_ sender: Switch) {
+        entry.stack = sender.state == .on
+        if entry.stack, entry.hide == .always {
+            entry.hide = .none
+            hideDropdown.selectItem(at: entry.hide.index)
+            updatePatternsVisibility()
+        }
+        emitChange()
     }
 
     @objc private func addPatternTapped() {

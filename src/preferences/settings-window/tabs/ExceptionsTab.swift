@@ -368,6 +368,9 @@ class ExceptionsTab {
         if entry.ignore != .none {
             parts.append(NSLocalizedString("Ignore shortcuts", comment: ""))
         }
+        if entry.stack {
+            parts.append("Stack")
+        }
         return parts.joined(separator: " • ")
     }
 

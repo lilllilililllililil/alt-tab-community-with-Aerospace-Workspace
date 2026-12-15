@@ -39,22 +39,6 @@ class GeneralTab {
         cell.bezelStyle = .regularSquare
         cell.arrowPosition = .arrowAtBottom
         cell.imagePosition = .imageOnly
-        let aeroSpaceWorkspaceCards = TableGroupView.Row(leftTitle: "Group AeroSpace workspaces 2–5",
-            subTitle: "Workspaces 2–5 become one card each. Other windows stay as they are.",
-            rightViews: [LabelAndControl.makeSwitch("aeroSpaceWorkspaceCards")])
-        let aeroSpaceCardStyle = TableGroupView.Row(leftTitle: "AeroSpace card style",
-            rightViews: [LabelAndControl.makeDropdown("aeroSpaceCardStyle", AeroSpaceCardStylePreference.allCases)])
-        let aeroSpaceCardGap = TableGroupView.Row(leftTitle: "Gap between windows in a card",
-            rightViews: BetaAppearanceSettings.makeNumberField("aeroSpaceCardGap", 0, 12, "pt"))
-        let aeroSpaceCardIcon = TableGroupView.Row(leftTitle: "AeroSpace card icon",
-            subTitle: "Two panes for up to two windows, three tiles from three.",
-            rightViews: [LabelAndControl.makeSwitch("aeroSpaceCardIcon")])
-        let groupModalWindows = TableGroupView.Row(leftTitle: "Group dialogs with their window (beta)",
-            subTitle: "A window that blocks its app is shown on top of the window it covers, as one card.",
-            rightViews: [LabelAndControl.makeSwitch("groupModalWindows")])
-        let windowDetailsLog = TableGroupView.Row(leftTitle: "Window details log (beta)",
-            subTitle: "On each ⌘Tab, writes what AltTab knows about each window to ~/Library/Logs/AltTab/window-details.txt. Turning it off deletes that file.",
-            rightViews: [LabelAndControl.makeSwitch("windowDetailsLog", extraAction: { _ in WindowDetailsLog.deleteIfOff() })])
         let captureWindowsInBackground = TableGroupView.Row(leftTitle: NSLocalizedString("Capture windows in the background", comment: ""),
             subTitle: NSLocalizedString("When disabled, avoids the macOS purple screen-recording indicator, and avoids flickers when playing DRM video. Thumbnails will be less up-to-date.", comment: ""),
             rightViews: [LabelAndControl.makeSwitch("captureWindowsInBackground")])
@@ -62,13 +46,6 @@ class GeneralTab {
         table.addRow(startAtLogin)
         table.addRow(menubarIcon)
         table.addRow(captureWindowsInBackground)
-        table.addRow(aeroSpaceWorkspaceCards)
-        table.addRow(aeroSpaceCardStyle)
-        table.addRow(aeroSpaceCardGap)
-        table.addRow(aeroSpaceCardIcon)
-        table.addNewTable()
-        table.addRow(groupModalWindows)
-        table.addRow(windowDetailsLog)
         table.addNewTable()
         table.addRow(language)
         table.addNewTable()

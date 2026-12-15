@@ -19,16 +19,19 @@ struct ExceptionEntry: Codable {
     var hide: ExceptionHidePreference
     var ignore: ExceptionIgnorePreference
     var windowTitleContains: [String]?
+    /// This fork: the app's windows share one card, as `AppWindowStacks` draws them. Written only when on.
+    var stack: Bool
 
-    init(bundleIdentifier: String, hide: ExceptionHidePreference, ignore: ExceptionIgnorePreference, windowTitleContains: [String]? = nil) {
+    init(bundleIdentifier: String, hide: ExceptionHidePreference, ignore: ExceptionIgnorePreference, windowTitleContains: [String]? = nil, stack: Bool = false) {
         self.bundleIdentifier = bundleIdentifier
         self.hide = hide
         self.ignore = ignore
         self.windowTitleContains = windowTitleContains
+        self.stack = stack
     }
 
     private enum CodingKeys: String, CodingKey {
-        case bundleIdentifier, hide, ignore, windowTitleContains, windowTitleDoesNotContain
+        case bundleIdentifier, hide, ignore, windowTitleContains, windowTitleDoesNotContain, stack
     }
 
     // 11.10.2 resets the entire exceptions list if any hide value is unknown.
@@ -38,6 +41,7 @@ struct ExceptionEntry: Codable {
         try c.encode(bundleIdentifier, forKey: .bundleIdentifier)
         try c.encode(ignore, forKey: .ignore)
         try c.encodeIfPresent(windowTitleContains, forKey: .windowTitleContains)
+        if stack { try c.encode(true, forKey: .stack) }
         if hide == .windowTitleDoesNotContain {
             try c.encode(ExceptionHidePreference.none, forKey: .hide)
             try c.encode(true, forKey: .windowTitleDoesNotContain)
@@ -61,5 +65,6 @@ struct ExceptionEntry: Codable {
         } else {
             self.windowTitleContains = nil
         }
+        self.stack = try c.decodeIfPresent(Bool.self, forKey: .stack) ?? false
     }
 }
