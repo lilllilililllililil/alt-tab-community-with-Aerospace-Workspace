@@ -156,7 +156,7 @@ class WindowServerEvents {
         case .windowDestroyed:
             missionControlSurfaceChanged(w0)
             unsubscribe(w0)
-            AeroSpaceWorkspaceCards.shared.notifyWindowServerChange(topologyChanged: true)
+            AeroSpaceWorkspaceCards.shared.notifyWindowClosed(w0)
             WindowSurfaceInventory.remove(w0)
         case .windowOrderedIn:
             if let window = LocalWindowTracking.localWindow(w0, pid: WindowSurfaceInventory.raw(w0)?.pid) {
@@ -205,7 +205,7 @@ class WindowServerEvents {
             TrackedWindowStateBridge.dispatch(.windowDestroyed(wid: w0))
         case .updateGeometry, .refreshVisibility:
             if n != .windowOrderedOut, Windows.byWindowId[w0] != nil {
-                AeroSpaceWorkspaceCards.shared.notifyWindowServerChange(topologyChanged: false)
+                AeroSpaceWorkspaceCards.shared.notifyWindowGeometryChange()
             }
             if n == .windowOrderedOut {
                 TrackedWindowStateBridge.dispatch(.windowOrderedOut(wid: w0, inSpaceTransition: inSpaceTransition))
@@ -221,7 +221,6 @@ class WindowServerEvents {
                 added: n == .windowAddedToSpace, now: now, inSpaceTransition: inSpaceTransition))
         case .acquireAndDiscriminate:
             guard !isLocalTransient(w0) else { return }
-            AeroSpaceWorkspaceCards.shared.notifyWindowServerChange(topologyChanged: true)
             TrackedWindowStateBridge.dispatch(.windowCreated(wid: w0, now: now, inSpaceTransition: inSpaceTransition))
         case .spaceTransition:
             // 1329/1401 fire during the transition (manuallyRefreshAllWindows above stays muted ~0.5s to

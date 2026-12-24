@@ -11,6 +11,9 @@
 		A15A00000000000000000005 /* AppWindowStacks.swift in Sources */ = {isa = PBXBuildFile; fileRef = A15A00000000000000000006 /* AppWindowStacks.swift */; };
 		A15A00000000000000000007 /* ExtrasTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = A15A00000000000000000008 /* ExtrasTab.swift */; };
 		A15A00000000000000000001 /* AeroSpaceWorkspaceCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = A15A00000000000000000002 /* AeroSpaceWorkspaceCards.swift */; };
+		A15A00000000000000000009 /* AeroSpaceRefreshRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = A15A0000000000000000000A /* AeroSpaceRefreshRules.swift */; };
+		A15A0000000000000000000B /* AeroSpaceRefreshRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = A15A0000000000000000000A /* AeroSpaceRefreshRules.swift */; };
+		A15A0000000000000000000C /* AeroSpaceRefreshRulesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A15A0000000000000000000D /* AeroSpaceRefreshRulesTests.swift */; };
 		A11420261114000000000005 /* StatusItemLifecycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11420261114000000000001 /* StatusItemLifecycleTests.swift */; };
 		A11420261114000000000004 /* StatusItemLifecycle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11420261114000000000000 /* StatusItemLifecycle.swift */; };
 		A11420261114000000000003 /* StatusItemLifecycle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11420261114000000000000 /* StatusItemLifecycle.swift */; };
@@ -469,6 +472,8 @@
 		A15A00000000000000000006 /* AppWindowStacks.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = AppWindowStacks.swift; path = "src/reborn-modules/AppWindowStacks/AppWindowStacks.swift"; sourceTree = SOURCE_ROOT; };
 		A15A00000000000000000008 /* ExtrasTab.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = ExtrasTab.swift; path = "src/preferences/settings-window/tabs/ExtrasTab.swift"; sourceTree = SOURCE_ROOT; };
 		A15A00000000000000000002 /* AeroSpaceWorkspaceCards.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = AeroSpaceWorkspaceCards.swift; path = "src/reborn-modules/AeroSpaceWorkspaceCards/AeroSpaceWorkspaceCards.swift"; sourceTree = SOURCE_ROOT; };
+		A15A0000000000000000000A /* AeroSpaceRefreshRules.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = AeroSpaceRefreshRules.swift; path = "src/reborn-modules/AeroSpaceWorkspaceCards/AeroSpaceRefreshRules.swift"; sourceTree = SOURCE_ROOT; };
+		A15A0000000000000000000D /* AeroSpaceRefreshRulesTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = AeroSpaceRefreshRulesTests.swift; path = "src/reborn-modules/AeroSpaceWorkspaceCards/AeroSpaceRefreshRulesTests.swift"; sourceTree = SOURCE_ROOT; };
 		A11420261114000000000002 /* StatusItemLifecycleSpecs.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = StatusItemLifecycleSpecs.md; sourceTree = "<group>"; };
 		A11420261114000000000001 /* StatusItemLifecycleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusItemLifecycleTests.swift; sourceTree = "<group>"; };
 		A11420261114000000000000 /* StatusItemLifecycle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusItemLifecycle.swift; sourceTree = "<group>"; };
@@ -1092,6 +1097,8 @@
 			children = (
 				D04BACD976030676FD0761D5 /* Windows.swift */,
 				A15A00000000000000000002 /* AeroSpaceWorkspaceCards.swift */,
+				A15A0000000000000000000A /* AeroSpaceRefreshRules.swift */,
+				A15A0000000000000000000D /* AeroSpaceRefreshRulesTests.swift */,
 				A15A00000000000000000004 /* ModalWindowCards.swift */,
 				A15A00000000000000000006 /* AppWindowStacks.swift */,
 				A15A00000000000000000008 /* ExtrasTab.swift */,
@@ -2057,6 +2064,8 @@
 				5E9E570000000000000F1102 /* GestureTriggerKernelTests.swift in Sources */,
 				5EA8E110000000000000F102 /* AxQueryRoutingTests.swift in Sources */,
 				5C5A1100000000000000A003 /* WsEventRouting.swift in Sources */,
+				A15A0000000000000000000B /* AeroSpaceRefreshRules.swift in Sources */,
+				A15A0000000000000000000C /* AeroSpaceRefreshRulesTests.swift in Sources */,
 				5C5A1100000000000000A102 /* WsEventRoutingTests.swift in Sources */,
 				5C5A1100000000000000B003 /* WsWindowState.swift in Sources */,
 				5C5A1100000000000000B102 /* WsWindowStateTests.swift in Sources */,
@@ -2221,6 +2230,7 @@
 				5F21C9E22C6E94410091F72F /* AdditionalControlsSheet.swift in Sources */,
 				D04BA8480A8FF466CA89DA5B /* main.swift in Sources */,
 				A15A00000000000000000001 /* AeroSpaceWorkspaceCards.swift in Sources */,
+				A15A00000000000000000009 /* AeroSpaceRefreshRules.swift in Sources */,
 				A15A00000000000000000003 /* ModalWindowCards.swift in Sources */,
 				A15A00000000000000000005 /* AppWindowStacks.swift in Sources */,
 				A15A00000000000000000007 /* ExtrasTab.swift in Sources */,

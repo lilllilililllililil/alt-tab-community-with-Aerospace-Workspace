@@ -31,23 +31,6 @@ final class AeroSpaceWorkspaceCards {
         let frames: [CGWindowID: CGRect]
     }
 
-    // Stops restarting the subscribe subprocess after 5 failures in 30 s.
-    // Prevents an infinite spawn loop when AeroSpace is not running.
-    private struct SubscriptionCircuitBreaker {
-        private var failureTimes: [TimeInterval] = []
-        private let window: TimeInterval = 30.0
-        private let maxFailures: Int = 5
-        /// Current count of failures within the sliding window.
-        var failureCount: Int { failureTimes.count }
-        /// Returns true when the circuit opens (caller should stop restarting).
-        mutating func recordFailure(at t: TimeInterval) -> Bool {
-            failureTimes = failureTimes.filter { t - $0 < window }
-            failureTimes.append(t)
-            return failureTimes.count >= maxFailures
-        }
-        mutating func reset() { failureTimes = [] }
-    }
-
     private(set) var focusedWorkspace = AeroSpaceWorkspaceCards.defaultWorkspace
     private var aeroSpaceRunning = false
     private var runningAppsObservation: NSKeyValueObservation?
@@ -75,7 +58,6 @@ final class AeroSpaceWorkspaceCards {
     private var lastExternalTopologyCommitAt: TimeInterval?
     private var lastSuccessfulTopologyRefreshAt: TimeInterval?
     private var screenUnlockGraceUntil: TimeInterval?
-    private var activeRefreshSource: String?
     private var topologyQueryGeneration: UInt64 = 0
     private let externalCommitWindowServerGrace: TimeInterval = 0.30
     private let successfulRefreshWindowServerCooldown: TimeInterval = 0.30
@@ -183,7 +165,6 @@ final class AeroSpaceWorkspaceCards {
         lastExternalTopologyCommitAt = nil
         lastSuccessfulTopologyRefreshAt = nil
         screenUnlockGraceUntil = nil
-        activeRefreshSource = nil
         topologyQueryGeneration &+= 1
         screenLocked = false
         stickyRepresentativeByWorkspace.removeAll(keepingCapacity: false)
@@ -204,7 +185,6 @@ final class AeroSpaceWorkspaceCards {
         geometryRefreshWorkItem = nil
         topologyQueryGeneration &+= 1
         queryInFlight = false
-        activeRefreshSource = nil
         pendingRefresh = false
         Self.trace("subscription.screenLock.suspend", ["topologyWorkCancelled": true])
     }
@@ -379,14 +359,15 @@ final class AeroSpaceWorkspaceCards {
         subscriptionProcess = nil
         subscriptionPipe = nil
         guard enabled, monitoringEnabled else { return }
-        let t = ProcessInfo.processInfo.systemUptime
-        if subscriptionCircuit.recordFailure(at: t) {
+        guard let delay = subscriptionCircuit.recordFailure() else {
             Self.trace("subscription.circuitOpen", ["note": "too many failures; stopped restarting"])
             return
         }
-        let delays: [TimeInterval] = [2, 5, 15, 30, 30]
-        let delay = delays[min(subscriptionCircuit.failureCount - 1, delays.count - 1)]
-        let work = DispatchWorkItem { [weak self] in self?.startSubscription() }
+        let work = DispatchWorkItem { [weak self] in
+            self?.startSubscription()
+            // nothing announced the windows that opened while the subscription was down
+            self?.scheduleTopologyRefresh(delay: 0.15, source: "subscriptionRestarted")
+        }
         subscriptionRestartWorkItem = work
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
@@ -428,48 +409,51 @@ final class AeroSpaceWorkspaceCards {
         workspaceMruOrder.insert(workspace, at: 0)
     }
 
-    /// Called by AltTab's existing WindowServer stream. Geometry changes are local and need no CLI.
-    func notifyWindowServerChange(topologyChanged: Bool) {
-        guard enabled else { return }
+    /// Called by AltTab's existing WindowServer stream. New windows are not reported here: AeroSpace announces
+    /// the ones it lists through `window-detected`.
+    func notifyWindowClosed(_ wid: CGWindowID) {
+        guard enabled, AeroSpaceRefreshRules.needsRefresh(closed: wid, listed: membership) else { return }
         guard !screenLocked else {
             Self.trace("refresh.topology.skipped", ["source": "windowServer", "reason": "screenLocked"])
             return
         }
-        if topologyChanged {
-            let now = ProcessInfo.processInfo.systemUptime
-            if let graceUntil = screenUnlockGraceUntil, now < graceUntil {
-                Self.trace("refresh.topology.skipped", [
-                    "source": "windowServer",
-                    "reason": "screenUnlockGrace",
-                    "remainingMs": Int((graceUntil - now) * 1000),
-                ])
-                return
-            }
-            if screenUnlockGraceUntil != nil {
-                screenUnlockGraceUntil = nil
-            }
-            if let commitAt = lastExternalTopologyCommitAt,
-               now - commitAt < externalCommitWindowServerGrace {
-                Self.trace("refresh.topology.skipped", [
-                    "source": "windowServer",
-                    "reason": "externalCommitGrace",
-                    "ageMs": Int((now - commitAt) * 1000),
-                ])
-                return
-            }
-            if let refreshedAt = lastSuccessfulTopologyRefreshAt,
-               now - refreshedAt < successfulRefreshWindowServerCooldown {
-                Self.trace("refresh.topology.skipped", [
-                    "source": "windowServer",
-                    "reason": "successfulRefreshCooldown",
-                    "ageMs": Int((now - refreshedAt) * 1000),
-                ])
-                return
-            }
-            scheduleTopologyRefresh(delay: 0.18, source: "windowServer")
-        } else {
-            scheduleGeometryRefresh(delay: 0.20)
+        let now = ProcessInfo.processInfo.systemUptime
+        if let graceUntil = screenUnlockGraceUntil, now < graceUntil {
+            Self.trace("refresh.topology.skipped", [
+                "source": "windowServer",
+                "reason": "screenUnlockGrace",
+                "remainingMs": Int((graceUntil - now) * 1000),
+            ])
+            return
         }
+        if screenUnlockGraceUntil != nil {
+            screenUnlockGraceUntil = nil
+        }
+        if let commitAt = lastExternalTopologyCommitAt,
+           now - commitAt < externalCommitWindowServerGrace {
+            Self.trace("refresh.topology.skipped", [
+                "source": "windowServer",
+                "reason": "externalCommitGrace",
+                "ageMs": Int((now - commitAt) * 1000),
+            ])
+            return
+        }
+        if let refreshedAt = lastSuccessfulTopologyRefreshAt,
+           now - refreshedAt < successfulRefreshWindowServerCooldown {
+            Self.trace("refresh.topology.skipped", [
+                "source": "windowServer",
+                "reason": "successfulRefreshCooldown",
+                "ageMs": Int((now - refreshedAt) * 1000),
+            ])
+            return
+        }
+        scheduleTopologyRefresh(delay: 0.18, source: "windowServer")
+    }
+
+    /// Geometry changes are local and need no CLI.
+    func notifyWindowGeometryChange() {
+        guard enabled, !screenLocked else { return }
+        scheduleGeometryRefresh(delay: 0.20)
     }
 
     private func scheduleTopologyRefresh(delay: TimeInterval, source: String) {
@@ -485,28 +469,7 @@ final class AeroSpaceWorkspaceCards {
             return
         }
         if queryInFlight {
-            let authoritativeSources: Set<String> = [
-                "externalCommit",
-                "proxyActivation",
-                "subscription.focusedWorkspaceChanged",
-                "subscription.windowDetected",
-                "transition.defaultWorkspace",
-            ]
-            let duplicateSources: Set<String> = [
-                "windowServer",
-                "subscription.focusedWorkspaceChanged",
-                "subscription.windowDetected",
-            ]
-            if let activeRefreshSource,
-               authoritativeSources.contains(activeRefreshSource),
-               duplicateSources.contains(source) {
-                Self.trace("refresh.topology.skipped", [
-                    "source": source,
-                    "reason": "coveredByInFlightAuthoritativeRefresh",
-                    "activeSource": activeRefreshSource,
-                ])
-                return
-            }
+            // the running query may have read the list before this change, so it can't stand in for it
             if !pendingRefresh {
                 Self.trace("refresh.coalesced", ["reason": "scheduledWhileQueryInFlight", "source": source])
             }
@@ -565,7 +528,6 @@ final class AeroSpaceWorkspaceCards {
     private func forgetTopology() {
         topologyQueryGeneration &+= 1
         queryInFlight = false
-        activeRefreshSource = nil
         pendingRefresh = false
         topologyRefreshGeneration &+= 1
         topologyRefreshWorkItem?.cancel()
@@ -606,7 +568,6 @@ final class AeroSpaceWorkspaceCards {
             return
         }
         queryInFlight = true
-        activeRefreshSource = source
         topologyQueryGeneration &+= 1
         let queryGeneration = topologyQueryGeneration
         let refreshStartedAt = ProcessInfo.processInfo.systemUptime
@@ -657,7 +618,6 @@ final class AeroSpaceWorkspaceCards {
 
     private func finishRefresh() {
         queryInFlight = false
-        activeRefreshSource = nil
         guard pendingRefresh else { return }
         pendingRefresh = false
         scheduleTopologyRefresh(delay: 0.05, source: "pendingFollowUp")
