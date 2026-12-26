@@ -371,6 +371,9 @@ class ExceptionsTab {
         if entry.stack {
             parts.append("Stack")
         }
+        if entry.neverCapture {
+            parts.append("Not captured")
+        }
         return parts.joined(separator: " • ")
     }
 

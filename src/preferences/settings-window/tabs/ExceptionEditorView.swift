@@ -15,6 +15,7 @@ class ExceptionEditorView: NSView {
     private let hideDropdown = PopupButtonLikeSystemSettings()
     private let ignoreDropdown = PopupButtonLikeSystemSettings()
     private let stackSwitch = Switch()
+    private let neverCaptureSwitch = Switch()
     private var patternsRow: NSView?
     private var patternsListStack = NSStackView()
 
@@ -91,7 +92,8 @@ class ExceptionEditorView: NSView {
         let hideRow = makeHideRow()
         let patternsRow = makePatternsRow()
         let ignoreRow = makeIgnoreRow()
-        let stackRow = makeStackRow()
+        let stackRow = makeSwitchRow("Stack windows in one card", stackSwitch, #selector(stackChanged(_:)))
+        let neverCaptureRow = makeSwitchRow("Don't capture windows", neverCaptureSwitch, #selector(neverCaptureChanged(_:)))
         self.patternsRow = patternsRow
 
         addToGroup(rows, view: bundleRow, addSeparator: false)
@@ -101,6 +103,7 @@ class ExceptionEditorView: NSView {
         patternsRow.trailingAnchor.constraint(equalTo: rows.trailingAnchor).isActive = true
         addToGroup(rows, view: ignoreRow, addSeparator: true)
         addToGroup(rows, view: stackRow, addSeparator: true)
+        addToGroup(rows, view: neverCaptureRow, addSeparator: true)
 
         // The card is a background sibling (not the rows' container) so the stack drives its size.
         let card = TableGroupView.makeCard()
@@ -241,15 +244,15 @@ class ExceptionEditorView: NSView {
         return row
     }
 
-    private func makeStackRow() -> NSView {
-        stackSwitch.target = self
-        stackSwitch.action = #selector(stackChanged(_:))
+    private func makeSwitchRow(_ title: String, _ control: Switch, _ action: Selector) -> NSView {
+        control.target = self
+        control.action = action
         // the row holds each control at its own size, and this button's own size is not the switch drawn in it
-        let size = stackSwitch.switchButton.intrinsicContentSize
-        stackSwitch.translatesAutoresizingMaskIntoConstraints = false
-        stackSwitch.widthAnchor.constraint(equalToConstant: size.width).isActive = true
-        stackSwitch.heightAnchor.constraint(equalToConstant: size.height).isActive = true
-        return makeRow(label: makeRowLabel("Stack windows in one card"), control: stackSwitch)
+        let size = control.switchButton.intrinsicContentSize
+        control.translatesAutoresizingMaskIntoConstraints = false
+        control.widthAnchor.constraint(equalToConstant: size.width).isActive = true
+        control.heightAnchor.constraint(equalToConstant: size.height).isActive = true
+        return makeRow(label: makeRowLabel(title), control: control)
     }
 
     private func makeRow(label: NSTextField, control: NSView, controlMinWidth: CGFloat = 0) -> NSView {
@@ -294,6 +297,7 @@ class ExceptionEditorView: NSView {
             ignoreDropdown.selectItem(at: ignoreIndex)
         }
         stackSwitch.setSilently(entry.stack ? .on : .off)
+        neverCaptureSwitch.setSilently(entry.neverCapture ? .on : .off)
         rebuildPatternsList()
         updatePatternsVisibility()
         // Header icon/name only refresh if bundle ID actually changed since last resolution.
@@ -344,15 +348,24 @@ class ExceptionEditorView: NSView {
         }
     }
 
-    /// A stack of windows that are always hidden shows nothing, so turning it on stops hiding them
     @objc private func stackChanged(_ sender: Switch) {
         entry.stack = sender.state == .on
-        if entry.stack, entry.hide == .always {
-            entry.hide = .none
-            hideDropdown.selectItem(at: entry.hide.index)
-            updatePatternsVisibility()
-        }
+        if entry.stack { stopAlwaysHiding() }
         emitChange()
+    }
+
+    @objc private func neverCaptureChanged(_ sender: Switch) {
+        entry.neverCapture = sender.state == .on
+        if entry.neverCapture { stopAlwaysHiding() }
+        emitChange()
+    }
+
+    /// Both switches change how the app's windows look, and "+" adds an app as always hidden: it would show nothing
+    private func stopAlwaysHiding() {
+        guard entry.hide == .always else { return }
+        entry.hide = .none
+        hideDropdown.selectItem(at: entry.hide.index)
+        updatePatternsVisibility()
     }
 
     @objc private func addPatternTapped() {

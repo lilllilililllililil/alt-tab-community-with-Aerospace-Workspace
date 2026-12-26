@@ -435,6 +435,7 @@ class Preferences {
             ExceptionEntry(bundleIdentifier: "com.vmware.fusion", hide: .none, ignore: .whenFullscreen),
             ExceptionEntry(bundleIdentifier: "com.utmapp.UTM", hide: .none, ignore: .whenFullscreen),
             ExceptionEntry(bundleIdentifier: "com.McAfee.McAfeeSafariHost", hide: .always, ignore: .none),
+            ExceptionEntry(bundleIdentifier: "com.apple.Passwords", hide: .none, ignore: .none, neverCapture: true),
         ])
     }
 

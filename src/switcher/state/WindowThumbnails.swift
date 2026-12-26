@@ -153,6 +153,24 @@ enum WindowThumbnails {
         return false
     }
 
+    /// Exceptions can forbid capturing an app's windows: their tiles show the app icon, as before a first capture.
+    static func mayCapture(_ window: Window) -> Bool {
+        !ExceptionMatcher.forbidsCapture(window.application.bundleIdentifier, exceptions: Preferences.exceptions)
+    }
+
+    /// Drops the images already taken of the windows an exception now forbids. The tiles and the Preview keep
+    /// their last image after the switcher closes, so they let go of it too.
+    static func dropForbiddenImages() {
+        for window in Windows.list where !mayCapture(window) {
+            window.thumbnail = nil
+            window.capturedArea = nil
+            if let wid = window.cgWindowId { PreviewPanel.clearIfShowing(wid) }
+        }
+        for view in TilesView.recycledViews where view.window_.map({ !mayCapture($0) }) == true {
+            view.thumbnail.releaseImage()
+        }
+    }
+
     /// Dispatch screenshot requests off the main-thread. These captures are thumbnail-scale ONLY (on
     /// macOS 26+): full-resolution frames for the Preview panel are fetched separately and just-in-time
     /// by `fetchPreviewFrames` into the session's capped cache, so idle RAM stays small and a show
@@ -167,6 +185,7 @@ enum WindowThumbnails {
         var eligibleWindows = [Window]()
         for window in windows {
             if !window.isWindowlessApp, let cgWindowId = window.cgWindowId, cgWindowId != CGWindowID(bitPattern: -1),
+               mayCapture(window),
                // mid-restore-animation the OS draws the window scaled down; `deferCaptureUntilRestoreEnds`
                // takes the one capture that matters once it is over
                !restoringWids.contains(cgWindowId) {
@@ -197,7 +216,8 @@ enum WindowThumbnails {
         let groupIds = Windows.selectedWindow().flatMap { AeroSpaceWorkspaceCards.shared.card(for: $0) }?.windows.compactMap { $0.cgWindowId }
         let missingIds = Windows.selectedNeighborhoodIds().union(groupIds ?? []).filter { !session.hasPreviewFrame($0) && !restoringWids.contains($0) }
         guard !missingIds.isEmpty else { return }
-        let windowsToFetch = Windows.list.filter { $0.cgWindowId.map { missingIds.contains($0) } ?? false }
+        let windowsToFetch = Windows.list.filter { $0.cgWindowId.map { missingIds.contains($0) } ?? false && mayCapture($0) }
+        guard !windowsToFetch.isEmpty else { return }
         let selectedId = Windows.selectedWindow()?.cgWindowId
         WindowCaptureScreenshots.oneTimeScreenshots(windowsToFetch, .refreshOnlyThumbnailsAfterShowUi,
             prioritizedIds: selectedId.map { [$0] } ?? [], fullRes: true)

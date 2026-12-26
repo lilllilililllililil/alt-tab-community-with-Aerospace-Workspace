@@ -20,11 +20,12 @@ enum ShortcutExceptionContextResolver {
     }
 }
 
-/// Matches windows/apps against the user's exception rules. Two independent, pure questions:
+/// Matches windows/apps against the user's exception rules. Independent, pure questions:
 ///   • `hidesWindow` — should this window be hidden from the switcher? (the exception's `hide` rule)
 ///   • `disablesShortcuts` — should AltTab's global shortcuts be turned off while this app is
 ///     frontmost? (the exception's `ignore` rule)
-/// Both share a **bundle-id prefix gate**: an exception applies iff its `bundleIdentifier` is non-empty
+///   • `forbidsCapture` — must AltTab never capture this app's windows? (`neverCapture`)
+/// All share a **bundle-id prefix gate**: an exception applies iff its `bundleIdentifier` is non-empty
 /// and the app's bundle id has it as a prefix. Operates on canonical `WindowState` / `ApplicationState`
 /// records — no `Window`/`Application` references, so it tests with plain data.
 enum ExceptionMatcher {
@@ -65,5 +66,11 @@ enum ExceptionMatcher {
             !e.bundleIdentifier.isEmpty && id.hasPrefix(e.bundleIdentifier) &&
                 (e.ignore == .always || (e.ignore == .whenFullscreen && isFullscreen))
         }
+    }
+
+    /// Whether an app's windows must never be captured. nil bundle-id never matches.
+    static func forbidsCapture(_ bundleIdentifier: String?, exceptions: [ExceptionEntry]) -> Bool {
+        guard let id = bundleIdentifier else { return false }
+        return exceptions.contains { $0.neverCapture && !$0.bundleIdentifier.isEmpty && id.hasPrefix($0.bundleIdentifier) }
     }
 }

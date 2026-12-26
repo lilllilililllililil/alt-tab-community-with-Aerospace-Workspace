@@ -12,7 +12,7 @@ import XCTest
 ///
 /// Groups: A version gating · B grouping→per-shortcut · C language remap · D/E/F exceptions ·
 /// G/H show-windows dropdowns · I gestures · J cursor · K menubar · L/M sizes · N shortcuts ·
-/// O shortcut strings → archived storage · P dropdowns.
+/// O shortcut strings → archived storage · P dropdowns · Q Passwords exception.
 final class PreferencesMigrationsTests: XCTestCase {
     var defaults: UserDefaults!
     var suiteName: String!
@@ -177,6 +177,43 @@ final class PreferencesMigrationsTests: XCTestCase {
         PreferencesMigrations.migrateExceptionsTitleArray()
         let entries = try decodeExceptions()
         XCTAssertEqual(entries[0].windowTitleContains, ["keep"])
+    }
+
+    // MARK: - Q. Passwords is never captured (added once)
+
+    private let passwords = "com.apple.Passwords"
+
+    func testPasswordsExceptionIsAddedToASavedList() throws {
+        defaults.set(#"[{"bundleIdentifier":"com.x","hide":"0","ignore":"0","stack":true}]"#, forKey: "exceptions")
+        PreferencesMigrations.addPasswordsException()
+        let entries = try decodeExceptions()
+        XCTAssertEqual(entries.map { $0.bundleIdentifier }, ["com.x", passwords])
+        XCTAssertEqual(entries.map { $0.neverCapture }, [false, true])
+        XCTAssertEqual(entries.map { $0.stack }, [true, false])
+        XCTAssertEqual(entries.map { $0.hide }, [.none, .none])
+    }
+
+    func testPasswordsExceptionKeepsTheRulesOfAnExistingEntry() throws {
+        defaults.set(#"[{"bundleIdentifier":"com.apple.Passwords","hide":"0","ignore":"1"}]"#, forKey: "exceptions")
+        PreferencesMigrations.addPasswordsException()
+        let entries = try decodeExceptions()
+        XCTAssertEqual(entries.count, 1)
+        XCTAssertTrue(entries[0].neverCapture)
+        XCTAssertEqual(entries[0].ignore, .always)
+    }
+
+    func testPasswordsExceptionStaysRemoved() throws {
+        defaults.set(#"[{"bundleIdentifier":"com.x","hide":"0","ignore":"0"}]"#, forKey: "exceptions")
+        PreferencesMigrations.addPasswordsException()
+        XCTAssertEqual(try decodeExceptions().count, 2)
+        defaults.set(#"[{"bundleIdentifier":"com.x","hide":"0","ignore":"0"}]"#, forKey: "exceptions")
+        PreferencesMigrations.addPasswordsException()
+        XCTAssertEqual(try decodeExceptions().map { $0.bundleIdentifier }, ["com.x"])
+    }
+
+    func testPasswordsExceptionLeavesTheDefaultListAlone() {
+        PreferencesMigrations.addPasswordsException()
+        XCTAssertNil(defaults.string(forKey: "exceptions"))
     }
 
     // MARK: - G. showWindowlessApps value remap

@@ -92,3 +92,10 @@ Before 10.4.0 shortcuts were stored as key-equivalent strings. The reader delete
 
 ### P. Dropdowns: English text → indexes
 - **testDropdownTextValuesBecomeIndexes** — `appsToShow "Active app"` → `"1"`; `screensToShow "Screen showing AltTab"` → `"1"`.
+
+### Q. Passwords is never captured (added once)
+Not tied to a version: a flag records that it ran, so it also reaches an install whose version didn't change.
+- **testPasswordsExceptionIsAddedToASavedList** — appended with only `neverCapture` on; the other entries keep their rules.
+- **testPasswordsExceptionKeepsTheRulesOfAnExistingEntry** — an entry the user already has only gets `neverCapture`.
+- **testPasswordsExceptionStaysRemoved** — a second run doesn't bring back an entry the user removed.
+- **testPasswordsExceptionLeavesTheDefaultListAlone** — nothing saved yet: the default list, which has the entry, stays in use.

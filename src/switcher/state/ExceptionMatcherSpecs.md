@@ -4,14 +4,15 @@
 
 ## Summary
 
-The Exceptions tab lets the user add per-app rules. `ExceptionMatcher` answers the two questions those
-rules drive, both pure:
+The Exceptions tab lets the user add per-app rules. `ExceptionMatcher` answers the questions those
+rules drive, all pure:
 
 - **`hidesWindow`** — should this window be hidden from the switcher? (the exception's `hide` rule)
 - **`disablesShortcuts`** — should AltTab's global shortcuts be turned off while this app is frontmost?
   (the exception's `ignore` rule)
+- **`forbidsCapture`** — must AltTab never capture this app's windows? (the exception's `neverCapture`)
 
-Both share a **bundle-id prefix gate**: an exception applies to an app iff the exception's
+All share a **bundle-id prefix gate**: an exception applies to an app iff the exception's
 `bundleIdentifier` is non-empty and the app's bundle id *has it as a prefix* (so `com.foo` covers
 `com.foo.bar`). It was extracted from `Windows.refreshIfWindowShouldBeShownToTheUser` (hide) and
 `App.checkIfShortcutsShouldBeDisabled` (ignore).
@@ -28,6 +29,11 @@ Both share a **bundle-id prefix gate**: an exception applies to an app iff the e
   beats the Exceptions list. Both title rules still apply to individual windows.
 - **Ignore rules**: `.always` disables shortcuts whenever the app is frontmost; `.whenFullscreen` only
   while the active window is fullscreen; `.none` never.
+- **Never capture**: `WindowThumbnails` asks before every capture and again when one arrives, and drops the images
+  it has when the rule is switched on. Tiles, stacks, dialog cards and workspace cards then draw the app icon, and
+  the Preview stays closed. It protects what is shown on the user's screen; another app with the Screen Recording
+  permission can still capture the window. macOS keeps no list of such apps. An app can hide its own windows with
+  `NSWindow.sharingType = .none`; Passwords doesn't on macOS 15.8.5, so a one-time migration adds it.
 - **Gate guards**: an empty exception `bundleIdentifier` must not match every app; a nil app bundle-id
   never matches; any matching exception in the list is enough.
 - **Fullscreen context**: exact attention uses the named window's state, even when a fullscreen sibling exists.
@@ -77,3 +83,9 @@ Mirrors `ExceptionMatcherTests.swift` 1:1.
 - **testDoesNotDisableWhenIgnoreNone** — `.none` → enabled.
 - **testDoesNotDisableWhenPrefixDiffers** — non-matching prefix → enabled.
 - **testDoesNotDisableWhenAppBundleIdNil** — nil app bundle-id → enabled.
+
+### D. `forbidsCapture` (bundle-id prefix gate + `neverCapture`)
+- **testForbidsCaptureWhenPrefixMatches** — the app itself and ids that start with the exception's → forbidden; others → allowed.
+- **testAllowsCaptureWhenTheSwitchIsOff** — hidden and shortcut-ignoring apps are still captured.
+- **testAllowsCaptureWithoutABundleId** — empty exception bundle-id or nil app bundle-id → allowed.
+- **testNeverCaptureIsSavedOnlyWhenOn** — the field is written only when on, and its absence reads as off.

@@ -248,7 +248,8 @@ class Window {
     func refreshThumbnail(_ screenshot: CALayerContents, _ area: CGRect?) {
         // a frame the OS drew mid-animation is much smaller than this window: keep the previous thumbnail,
         // stale but correct, while another capture is asked for (`WindowThumbnails.acceptCapture`)
-        guard WindowThumbnails.acceptCapture(self, screenshot) else { return }
+        // `mayCapture` again: the exception may have been switched on while this capture was running
+        guard WindowThumbnails.mayCapture(self), WindowThumbnails.acceptCapture(self, screenshot) else { return }
         thumbnail = screenshot
         capturedArea = area
         guard SwitcherSession.current?.gridIsPresented == true, shouldShowTheUser else { return }

@@ -21,17 +21,20 @@ struct ExceptionEntry: Codable {
     var windowTitleContains: [String]?
     /// This fork: the app's windows share one card, as `AppWindowStacks` draws them. Written only when on.
     var stack: Bool
+    /// This fork: the app's windows are never captured, so AltTab shows its icon instead. Written only when on.
+    var neverCapture: Bool
 
-    init(bundleIdentifier: String, hide: ExceptionHidePreference, ignore: ExceptionIgnorePreference, windowTitleContains: [String]? = nil, stack: Bool = false) {
+    init(bundleIdentifier: String, hide: ExceptionHidePreference, ignore: ExceptionIgnorePreference, windowTitleContains: [String]? = nil, stack: Bool = false, neverCapture: Bool = false) {
         self.bundleIdentifier = bundleIdentifier
         self.hide = hide
         self.ignore = ignore
         self.windowTitleContains = windowTitleContains
         self.stack = stack
+        self.neverCapture = neverCapture
     }
 
     private enum CodingKeys: String, CodingKey {
-        case bundleIdentifier, hide, ignore, windowTitleContains, windowTitleDoesNotContain, stack
+        case bundleIdentifier, hide, ignore, windowTitleContains, windowTitleDoesNotContain, stack, neverCapture
     }
 
     // 11.10.2 resets the entire exceptions list if any hide value is unknown.
@@ -42,6 +45,7 @@ struct ExceptionEntry: Codable {
         try c.encode(ignore, forKey: .ignore)
         try c.encodeIfPresent(windowTitleContains, forKey: .windowTitleContains)
         if stack { try c.encode(true, forKey: .stack) }
+        if neverCapture { try c.encode(true, forKey: .neverCapture) }
         if hide == .windowTitleDoesNotContain {
             try c.encode(ExceptionHidePreference.none, forKey: .hide)
             try c.encode(true, forKey: .windowTitleDoesNotContain)
@@ -66,5 +70,6 @@ struct ExceptionEntry: Codable {
             self.windowTitleContains = nil
         }
         self.stack = try c.decodeIfPresent(Bool.self, forKey: .stack) ?? false
+        self.neverCapture = try c.decodeIfPresent(Bool.self, forKey: .neverCapture) ?? false
     }
 }

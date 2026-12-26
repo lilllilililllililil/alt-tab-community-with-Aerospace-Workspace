@@ -4,7 +4,8 @@ import XCTest
 /// and whether AltTab's shortcuts are disabled while an app is frontmost (`ignore` rule). Operates
 /// on canonical `WindowState` / `ApplicationState` records — no `Window`/`Application` references.
 ///
-/// Groups: A per-exception hide rule · B hidesWindow (gate + hide) · C disablesShortcuts (gate + ignore).
+/// Groups: A per-exception hide rule · B hidesWindow (gate + hide) · C disablesShortcuts (gate + ignore) ·
+/// D forbidsCapture (gate + neverCapture).
 final class ExceptionMatcherTests: XCTestCase {
 
     private func entry(_ bundle: String, hide: ExceptionHidePreference = .none,
@@ -143,6 +144,32 @@ final class ExceptionMatcherTests: XCTestCase {
         XCTAssertTrue(ExceptionMatcher.hidesWindow(ws(title: "Web Inspector"), appState(bundleId: "com.foo.bar"),
                                                    exceptions: [entry("com.foo", hide: .windowTitleContains, titles: ["Inspector"])],
                                                    activeAppOverride: true))
+    }
+
+    // MARK: - D. forbidsCapture (bundle-id prefix gate + neverCapture)
+
+    func testForbidsCaptureWhenPrefixMatches() {
+        let exceptions = [ExceptionEntry(bundleIdentifier: "com.foo", hide: .none, ignore: .none, neverCapture: true)]
+        XCTAssertTrue(ExceptionMatcher.forbidsCapture("com.foo", exceptions: exceptions))
+        XCTAssertTrue(ExceptionMatcher.forbidsCapture("com.foo.bar", exceptions: exceptions))
+        XCTAssertFalse(ExceptionMatcher.forbidsCapture("com.other", exceptions: exceptions))
+    }
+
+    func testAllowsCaptureWhenTheSwitchIsOff() {
+        XCTAssertFalse(ExceptionMatcher.forbidsCapture("com.foo", exceptions: [entry("com.foo", hide: .always, ignore: .always)]))
+    }
+
+    func testAllowsCaptureWithoutABundleId() {
+        let empty = ExceptionEntry(bundleIdentifier: "", hide: .none, ignore: .none, neverCapture: true)
+        XCTAssertFalse(ExceptionMatcher.forbidsCapture("com.foo", exceptions: [empty]))
+        XCTAssertFalse(ExceptionMatcher.forbidsCapture(nil, exceptions: [empty]))
+    }
+
+    func testNeverCaptureIsSavedOnlyWhenOn() throws {
+        let on = ExceptionEntry(bundleIdentifier: "com.foo", hide: .none, ignore: .none, neverCapture: true)
+        let saved = try JSONEncoder().encode([on, entry("com.bar")])
+        XCTAssertEqual(try JSONDecoder().decode([ExceptionEntry].self, from: saved).map { $0.neverCapture }, [true, false])
+        XCTAssertEqual(String(decoding: saved, as: UTF8.self).components(separatedBy: "neverCapture").count, 2)
     }
 
     // MARK: - C. disablesShortcuts (bundle-id prefix gate + ignore rule)

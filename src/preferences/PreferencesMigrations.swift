@@ -25,6 +25,7 @@ class PreferencesMigrations {
                 updateToNewPreferences(versionInPlist)
             }
         }
+        addPasswordsException()
         Self.defaults.set(App.version, forKey: preferencesKey)
     }
 
@@ -307,6 +308,24 @@ class PreferencesMigrations {
             return ExceptionEntry(bundleIdentifier: old.bundleIdentifier, hide: old.hide, ignore: old.ignore, windowTitleContains: patterns)
         }
         Self.defaults.set(Preferences.jsonEncode(migrated), forKey: "exceptions")
+    }
+
+    /// Once per install: Passwords doesn't hide its windows from captures, so its exception is added for the user.
+    /// Removing it or switching it off afterwards is final.
+    static func addPasswordsException() {
+        let doneKey = "passwordsExceptionAdded", id = "com.apple.Passwords"
+        guard !Self.defaults.bool(forKey: doneKey) else { return }
+        // nothing saved yet: the default list has the entry
+        if let raw = Self.defaults.string(forKey: "exceptions") {
+            guard var entries = try? JSONDecoder().decode([ExceptionEntry].self, from: Data(raw.utf8)) else { return }
+            if let i = entries.firstIndex(where: { $0.bundleIdentifier == id }) {
+                entries[i].neverCapture = true
+            } else {
+                entries.append(ExceptionEntry(bundleIdentifier: id, hide: .none, ignore: .none, neverCapture: true))
+            }
+            Self.defaults.set(Preferences.jsonEncode(entries), forKey: "exceptions")
+        }
+        Self.defaults.set(true, forKey: doneKey)
     }
 
     static func migrateMinMaxWindowsWidthInRow() {
