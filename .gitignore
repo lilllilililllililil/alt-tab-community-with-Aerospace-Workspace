@@ -11,6 +11,7 @@ IDEWorkspaceChecks.plist
 /vendor/*/.swiftpm/
 /vendor/*/Package.resolved
 .DS_Store
+__pycache__/
 codesign.conf
 codesign.crt
 codesign.key

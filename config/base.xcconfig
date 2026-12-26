@@ -28,8 +28,8 @@ API_DOMAIN = alt-tab.app/api
 
 // Fallback so a fresh clone builds and launches without a local.xcconfig. Info.plist
 // substitutes this into CFBundleVersion, which App.swift force-unwraps at launch; an
-// unset value would crash the app immediately. CI (scripts/replace_environment_variables_in_app.sh)
-// and per-developer local.xcconfig both override it, since they're included afterwards.
+// unset value would crash the app immediately. A per-developer local.xcconfig overrides it,
+// since it's included afterwards.
 CURRENT_PROJECT_VERSION = 0.0.0
 
 // Empty by default so an unset value doesn't leave a literal $(APPCENTER_SECRET) in the

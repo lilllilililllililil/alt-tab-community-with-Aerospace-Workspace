@@ -6,8 +6,6 @@
 // Included last by debug.xcconfig and release.xcconfig via `#include? "local.xcconfig"`,
 // so everything here overrides base.xcconfig. The file is optional: without it the app
 // builds and runs using the defaults in base.xcconfig.
-//
-// CI writes its own version of this file in scripts/replace_environment_variables_in_app.sh.
 
 // Version injected into Info.plist ($(CURRENT_PROJECT_VERSION) -> CFBundleVersion /
 // CFBundleShortVersionString). base.xcconfig defaults this to 0.0.0; override to build
